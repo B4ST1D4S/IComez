@@ -14,6 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['portal' => EnsurePortal::class]);
+        // En la nube (Railway) el tráfico llega por un proxy con HTTPS; sin esto los enlaces saldrían en http.
+        $middleware->trustProxies(at: '*');
         // Visitantes sin sesión van al ingreso de la tienda (el panel tiene el suyo propio).
         $middleware->redirectGuestsTo(fn () => route('store.login'));
     })
