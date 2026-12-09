@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Filament\Resources\Suppliers\Schemas;
+
+use App\Domain\Codes\SupplierShortCode;
+use App\Domain\Orders\SupplierConfirmations;
+use App\Enums\DeliveryMode;
+use App\Enums\PaymentTerms;
+use App\Enums\SupplierStatus;
+use App\Support\CurrentOrganization;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Unique;
+
+class SupplierForm
+{
+    public static function configure(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(3)
+            ->components([
+                Section::make('Datos del proveedor')
+                    ->columns(2)
+                    ->columnSpan(2)
+                    ->schema([
+                        TextInput::make('name')->label('Nombre comercial')->required()->maxLength(255),
+                        TextInput::make('short_code')->label('Abreviatura')
+                            ->placeholder('Se genera sola, ej. VTC_01')
+                            ->helperText('Se ve como marca de agua en la tienda, en el pedido y en el portal del mensajero. Formato: 2 a 6 letras, guion bajo y 2 números.')
+                            ->maxLength(12)
+                            ->regex(SupplierShortCode::PATTERN)
+                            ->validationMessages(['regex' => 'Usa letras y números, guion bajo y 2 dígitos, por ejemplo VTC_01.'])
+                            ->unique(table: 'suppliers', column: 'short_code', ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->where('organization_id', app(CurrentOrganization::class)->id()))
+                            ->dehydrateStateUsing(fn (?string $state) => filled($state) ? Str::upper(trim($state)) : null),
+                        TextInput::make('legal_name')->label('Razón social')->maxLength(255),
+                        TextInput::make('tax_id')->label('NIT')->maxLength(30),
+                        TextInput::make('supplier_type')->label('Tipo de proveedor')->placeholder('Mayorista, importador, fabricante…')->maxLength(30),
+                        TextInput::make('city')->label('Ciudad')->maxLength(255),
+                        TextInput::make('address')->label('Dirección')->maxLength(255)->columnSpanFull(),
+                    ]),
+
+                Section::make('Estado')
+                    ->columnSpan(1)
+                    ->schema([
+                        Select::make('status')->label('Estado')->options(SupplierStatus::class)->default(SupplierStatus::Active)->required()->native(false),
+                        TextInput::make('catalog_url')->label('Catálogo en línea')->url()->maxLength(255)
+                            ->helperText('Solo referencia. Leerlo automáticamente exige autorización escrita.'),
+                        DateTimePicker::make('catalog_access_authorized_at')->label('Autorizó leer su catálogo el')
+                            ->helperText('Guarda la evidencia de la autorización en las notas.')
+                            ->native(false),
+                        Select::make('stock_confirmation_mode')->label('Existencias de cada pedido: ¿se confirma solo?')->required()->native(false)->default('ask')
+                            ->options(SupplierConfirmations::MODES)->live()
+                            // «Sí» (se confirma solo): de entrada no se le pregunta por ningún medio; «No»: con el enlace.
+                            ->afterStateUpdated(function (?string $state, Get $get, Set $set): void {
+                                if ($state === 'catalog' || $state === 'api') {
+                                    $set('stock_question_channel', 'none');
+                                } elseif ($get('stock_question_channel') === 'none') {
+                                    $set('stock_question_channel', 'link');
+                                }
+                            })
+                            ->helperText('«Sí»: para proveedores que actualizan su catálogo al instante. «No»: si lo actualizan a mano y otro puede llevarse las unidades antes. Si un producto ya no está publicado o no alcanza la cantidad, igual se le pregunta.'),
+                        Select::make('stock_question_channel')->label('Cuando hay que preguntarle, ¿cómo?')->required()->native(false)->default('link')
+                            ->options(SupplierConfirmations::CHANNELS)
+                            ->helperText(fn (Get $get) => $get('stock_question_channel') === 'none'
+                                ? 'No aplica: no se le pregunta por ningún medio. Si algo no cuadra con su catálogo, el pedido queda pendiente y lo confirmas tú con «Respuesta del proveedor».'
+                                : 'En el pedido aparece el botón «Preguntar a…» que abre WhatsApp con el mensaje listo.')->live(),
+                    ]),
+
+                Section::make('Condiciones comerciales')
+                    ->columns(3)
+                    ->columnSpanFull()
+                    ->schema([
+                        Select::make('payment_terms')->label('Forma de pago')->options(PaymentTerms::class)->native(false)->live(),
+                        TextInput::make('credit_days')->label('Días de crédito')->numeric()->minValue(1)->maxValue(365)
+                            ->visible(fn (Get $get) => $get('payment_terms') === PaymentTerms::Credit || $get('payment_terms') === PaymentTerms::Credit->value),
+                        CheckboxList::make('delivery_modes')->label('Cómo entrega')->options(DeliveryMode::class)->columns(1),
+                        TextInput::make('preparation_days')->label('Días de preparación')->numeric()->minValue(0)->maxValue(90),
+                        TextInput::make('dispatch_days')->label('Días de despacho')->numeric()->minValue(0)->maxValue(90),
+                        Textarea::make('warranty_policy')->label('Garantía')->rows(3)->columnSpanFull(),
+                        Textarea::make('return_policy')->label('Política de devoluciones')->rows(3)->columnSpanFull(),
+                        Textarea::make('notes')->label('Observaciones')->rows(3)->columnSpanFull(),
+                    ]),
+
+                Section::make('Contactos')
+                    ->columnSpanFull()
+                    ->schema([
+                        Repeater::make('contacts')
+                            ->hiddenLabel()
+                            ->relationship()
+                            ->columns(3)
+                            ->defaultItems(0)
+                            ->addActionLabel('Agregar contacto')
+                            ->itemLabel(fn (array $state): ?string => $state['name'] ?? null)
+                            ->schema([
+                                TextInput::make('name')->label('Nombre')->required()->maxLength(255),
+                                TextInput::make('position')->label('Cargo')->maxLength(255),
+                                TextInput::make('email')->label('Correo')->email()->maxLength(255),
+                                TextInput::make('phone')->label('Teléfono')->tel()->maxLength(20),
+                                TextInput::make('whatsapp')->label('WhatsApp')->tel()->maxLength(20)->placeholder('3001234567'),
+                                Toggle::make('is_primary')->label('Contacto principal')->inline(false),
+                            ]),
+                    ]),
+            ]);
+    }
+}

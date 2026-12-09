@@ -1,0 +1,529 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+@source '../../app/**/*.php';
+
+/*
+| Identidad visual IComez — "premium tecnológica, rápida e inteligente".
+| ink   : neutros (fondos, bordes y texto; 50 = fondo, 950 = casi negro)
+| volt  : color de acento (rótulos, enlaces, selección)
+| pulse : acento secundario
+| brand : degradado del botón principal; on-brand es el texto encima de él.
+| Los valores de @theme son la paleta «IComez clásica». Las demás paletas del tema claro
+| (ADR-015) solo cambian estas variables con [data-palette]; el tema oscuro es uno solo.
+*/
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+    --font-display: 'Sora', 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+    --color-ink-50: #f5f7fb;
+    --color-ink-100: #e9edf5;
+    --color-ink-200: #d3d9e6;
+    --color-ink-300: #aab4c9;
+    --color-ink-400: #7a87a3;
+    --color-ink-500: #56627e;
+    --color-ink-600: #3d4763;
+    --color-ink-700: #2a324a;
+    --color-ink-800: #161c30;
+    --color-ink-900: #0c1122;
+    --color-ink-950: #060914;
+
+    --color-volt-50: #eef0ff;
+    --color-volt-100: #e0e3ff;
+    --color-volt-200: #c6caff;
+    --color-volt-300: #a3a6ff;
+    --color-volt-400: #8180fb;
+    --color-volt-500: #6a5ff5;
+    --color-volt-600: #5a42e9;
+    --color-volt-700: #4c34cd;
+    --color-volt-800: #3e2da5;
+    --color-volt-900: #352b83;
+
+    --color-pulse-50: #ecfbfd;
+    --color-pulse-200: #b4f0f8;
+    --color-pulse-300: #7ee8f7;
+    --color-pulse-400: #3dd6ee;
+    --color-pulse-500: #14b9d6;
+    --color-pulse-600: #0e93ad;
+
+    --color-surface: #ffffff;
+    --color-brand-from: #6a5ff5;
+    --color-brand-via: #8b5cf6;
+    --color-brand-to: #3dd6ee;
+    --color-on-brand: #ffffff;
+    --color-progress-from: #6a5ff5;
+    --color-progress-to: #3dd6ee;
+    --color-glow-1: transparent;
+    --color-glow-2: transparent;
+    --color-selected: #0c1122;
+    --color-on-selected: #f5f7fb;
+
+    --radius-card: 1.25rem;
+    --radius-control: 0.75rem;
+    --shadow-glow: 0 10px 40px -10px rgb(106 95 245 / 0.45);
+    --shadow-soft: 0 1px 2px rgb(12 17 34 / 0.04), 0 8px 24px -12px rgb(12 17 34 / 0.12);
+}
+
+/*
+| Base cálida compartida por las paletas marfil (Nova, Mixta, Salvia): fondo marfil,
+| texto azul tinta, bordes de 1 px casi invisibles, esquinas de 24 px, botones píldora,
+| sombras largas y difusas, y difuminados suaves en el fondo.
+*/
+:root:not(.dark):is([data-palette='nova'], [data-palette='mixed'], [data-palette='sage']) {
+    --color-ink-50: #faf8f4;
+    --color-ink-100: #f2efea;
+    --color-ink-200: #e6e2db;
+    --color-ink-300: #cfcac1;
+    --color-ink-400: #969aa5;
+    --color-ink-500: #6a6f7c;
+    --color-ink-600: #5b6170;
+    --color-ink-700: #3a3f4b;
+    --color-ink-800: #232834;
+    --color-ink-900: #161b26;
+    --color-ink-950: #0f131c;
+    --radius-card: 1.5rem;
+    --radius-control: 9999px;
+    --shadow-soft: 0 1px 2px rgb(22 27 38 / 0.04), 0 24px 48px -24px rgb(22 27 38 / 0.14);
+}
+
+/* A · Nova cálida: terracota y albaricoque. */
+:root:not(.dark)[data-palette='nova'] {
+    --color-volt-50: #fbe7d9;
+    --color-volt-100: #f8d9c3;
+    --color-volt-200: #f1bf9c;
+    --color-volt-300: #e89a6a;
+    --color-volt-400: #db7a45;
+    --color-volt-500: #c9622a;
+    --color-volt-600: #b4501b;
+    --color-volt-700: #9a4216;
+    --color-volt-800: #7c3513;
+    --color-volt-900: #5e2a10;
+    --color-pulse-50: #fdf1e7;
+    --color-pulse-200: #f6d3b6;
+    --color-pulse-300: #f3c9a6;
+    --color-pulse-400: #e9a779;
+    --color-pulse-500: #d98a55;
+    --color-pulse-600: #a8582a;
+    --color-brand-from: #ffcd9c;
+    --color-brand-via: #ffd5aa;
+    --color-brand-to: #ffdfbf;
+    --color-on-brand: #161b26;
+    --color-selected: #b4501b;
+    --color-on-selected: #ffffff;
+    --color-progress-from: #e2651f;
+    --color-progress-to: #f7bc8c;
+    --color-glow-1: rgb(251 217 191 / 0.75);
+    --color-glow-2: rgb(228 225 236 / 0.7);
+    --shadow-glow: 0 12px 28px -10px rgb(255 176 110 / 0.55);
+}
+
+/*
+| Champaña: perla, negro profundo y dorado antiguo. Estilo de lujo sobrio: esquinas más
+| rectas, botón negro con letras doradas, sombras casi imperceptibles y aire amplio.
+*/
+:root:not(.dark)[data-palette='champagne'] {
+    --color-ink-50: #f7f5f0;
+    --color-ink-100: #efebe3;
+    --color-ink-200: #e2dcd0;
+    --color-ink-300: #c9c1b2;
+    --color-ink-400: #948c80;
+    --color-ink-500: #6c665d;
+    --color-ink-600: #57524a;
+    --color-ink-700: #3a3632;
+    --color-ink-800: #24211f;
+    --color-ink-900: #121110;
+    --color-ink-950: #0a0a0a;
+    --color-volt-50: #f6efdf;
+    --color-volt-100: #eee1c3;
+    --color-volt-200: #e0c995;
+    --color-volt-300: #cdae6c;
+    --color-volt-400: #b8954f;
+    --color-volt-500: #a1803e;
+    --color-volt-600: #7e6129;
+    --color-volt-700: #67501f;
+    --color-volt-800: #4f3d18;
+    --color-volt-900: #3a2d12;
+    --color-pulse-50: #f8f4ea;
+    --color-pulse-200: #e8dcc0;
+    --color-pulse-300: #dccaa0;
+    --color-pulse-400: #c9a86a;
+    --color-pulse-500: #a1803e;
+    --color-pulse-600: #7e6129;
+    --color-surface: #fffdf9;
+    --color-brand-from: #121110;
+    --color-brand-via: #1c1a17;
+    --color-brand-to: #2a2620;
+    --color-on-brand: #f3e3bf;
+    --color-selected: #121110;
+    --color-on-selected: #f3e3bf;
+    --color-progress-from: #a1803e;
+    --color-progress-to: #e0c995;
+    --color-glow-1: rgb(224 201 149 / 0.35);
+    --color-glow-2: rgb(226 220 208 / 0.6);
+    --radius-card: 0.875rem;
+    --radius-control: 0.5rem;
+    --shadow-soft: 0 1px 1px rgb(18 17 16 / 0.03), 0 18px 40px -28px rgb(18 17 16 / 0.18);
+    --shadow-glow: 0 10px 24px -14px rgb(18 17 16 / 0.45);
+}
+
+/* C · Mixta: rótulos terracota, botón tinta, progreso índigo. */
+:root:not(.dark)[data-palette='mixed'] {
+    --color-volt-50: #fbe7d9;
+    --color-volt-100: #f8d9c3;
+    --color-volt-200: #f1bf9c;
+    --color-volt-300: #e89a6a;
+    --color-volt-400: #db7a45;
+    --color-volt-500: #c9622a;
+    --color-volt-600: #b4501b;
+    --color-volt-700: #9a4216;
+    --color-volt-800: #7c3513;
+    --color-volt-900: #5e2a10;
+    --color-selected: #161b26;
+    --color-on-selected: #ffffff;
+    --color-brand-from: #161b26;
+    --color-brand-via: #1d2331;
+    --color-brand-to: #262d3d;
+    --color-on-brand: #ffffff;
+    --color-glow-1: rgb(251 217 191 / 0.7);
+    --color-glow-2: rgb(227 222 255 / 0.7);
+    --shadow-glow: 0 12px 28px -12px rgb(22 27 38 / 0.35);
+}
+
+/* Salvia: verde natural. */
+:root:not(.dark)[data-palette='sage'] {
+    --color-ink-50: #f8f8f3;
+    --color-volt-50: #e8f1ea;
+    --color-volt-100: #d3e5d8;
+    --color-volt-200: #afcdb8;
+    --color-volt-300: #84af92;
+    --color-volt-400: #5e9170;
+    --color-volt-500: #467a59;
+    --color-volt-600: #3a6a4b;
+    --color-volt-700: #30573e;
+    --color-volt-800: #274632;
+    --color-volt-900: #1e3627;
+    --color-pulse-50: #f3f1e6;
+    --color-pulse-200: #e2dcbd;
+    --color-pulse-300: #d4cb9c;
+    --color-pulse-400: #bfb173;
+    --color-pulse-500: #a39552;
+    --color-pulse-600: #7b6f37;
+    --color-selected: #3a6a4b;
+    --color-on-selected: #ffffff;
+    --color-brand-from: #3a6a4b;
+    --color-brand-via: #467a59;
+    --color-brand-to: #5e9170;
+    --color-progress-from: #3a6a4b;
+    --color-progress-to: #a7c9b0;
+    --color-glow-1: rgb(211 229 216 / 0.8);
+    --color-glow-2: rgb(226 220 189 / 0.6);
+    --shadow-glow: 0 12px 28px -12px rgb(58 106 75 / 0.45);
+}
+
+/*
+| Tema oscuro de la tienda (ADR-009): se invierte la paleta «ink» y se oscurecen los tintes,
+| así todas las vistas cambian sin clases extra. Las zonas que ya son oscuras a propósito
+| (hero, pie, paneles destacados) llevan .keep-dark y conservan la paleta original.
+*/
+.dark {
+    color-scheme: dark;
+    --color-ink-50: #070b16;
+    --color-ink-100: #111829;
+    --color-ink-200: #1f2842;
+    --color-ink-300: #313c5a;
+    --color-ink-400: #7884a2;
+    --color-ink-500: #97a2bb;
+    --color-ink-600: #b4bdd1;
+    --color-ink-700: #cdd4e2;
+    --color-ink-800: #e2e7f0;
+    --color-ink-900: #f0f3f8;
+    --color-ink-950: #ffffff;
+    --color-volt-50: #1a1840;
+    --color-volt-100: #24215a;
+    --color-volt-200: #332f7a;
+    --color-volt-300: #4c46a8;
+    --color-volt-600: #a39dff;
+    --color-volt-700: #bab5ff;
+    --color-volt-800: #d2ceff;
+    --color-volt-900: #e7e5ff;
+    --color-pulse-50: #0b2530;
+    --color-pulse-200: #12475a;
+    --color-pulse-600: #7ee8f7;
+    --color-surface: #0e1426;
+    --color-emerald-50: #0b2a20;
+    --color-emerald-700: #6ee7b7;
+    --color-emerald-800: #a7f3d0;
+    --color-rose-50: #2e1117;
+    --color-rose-600: #fb7185;
+    --color-rose-700: #fda4af;
+    --color-rose-800: #fecdd3;
+    --color-glow-1: rgb(106 95 245 / 0.1);
+    --color-glow-2: rgb(61 214 238 / 0.06);
+    --color-selected: #f0f3f8;
+    --color-on-selected: #0c1122;
+    --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.6);
+}
+
+/*
+| Versión oscura de cada paleta (ADR-015). Se aplica sobre el oscuro base de arriba;
+| «IComez clásica» usa ese oscuro tal cual (noche índigo).
+*/
+
+/* Nova y Mixta: grafito cálido con terracota claro. */
+:root.dark:is([data-palette='nova'], [data-palette='mixed']) {
+    --color-ink-50: #121014;
+    --color-ink-100: #1d1a1a;
+    --color-ink-200: #2c2724;
+    --color-ink-300: #403a35;
+    --color-ink-400: #8a817a;
+    --color-ink-500: #a89f97;
+    --color-ink-600: #c4bcb4;
+    --color-ink-700: #d9d2cb;
+    --color-ink-800: #eae5df;
+    --color-ink-900: #f5f1ec;
+    --color-volt-50: #2a1a12;
+    --color-volt-100: #3a2318;
+    --color-volt-200: #4e2f1f;
+    --color-volt-300: #6b3f27;
+    --color-volt-400: #e08a5c;
+    --color-volt-500: #e8946a;
+    --color-volt-600: #f0a57a;
+    --color-volt-700: #f5bb98;
+    --color-volt-800: #f9d3ba;
+    --color-volt-900: #fce7da;
+    --color-pulse-50: #2a1d14;
+    --color-pulse-200: #5a3a24;
+    --color-pulse-300: #f3c9a6;
+    --color-pulse-400: #e9a779;
+    --color-pulse-600: #f3c9a6;
+    --color-surface: #1a1716;
+    --color-brand-from: #ffcd9c;
+    --color-brand-via: #ffd5aa;
+    --color-brand-to: #ffdfbf;
+    --color-on-brand: #161b26;
+    --color-selected: #f0a57a;
+    --color-on-selected: #1a1210;
+    --color-progress-from: #e2651f;
+    --color-progress-to: #f7bc8c;
+    --color-glow-1: rgb(201 98 42 / 0.14);
+    --color-glow-2: rgb(120 90 70 / 0.1);
+    --shadow-glow: 0 12px 28px -12px rgb(255 176 110 / 0.35);
+}
+
+/* Mixta oscura: botón claro (marfil) con letras tinta. */
+:root.dark[data-palette='mixed'] {
+    --color-brand-from: #f5f1ec;
+    --color-brand-via: #efe9e2;
+    --color-brand-to: #e6dfd6;
+    --color-on-brand: #121014;
+    --color-selected: #f5f1ec;
+    --color-on-selected: #121014;
+    --shadow-glow: 0 12px 28px -14px rgb(0 0 0 / 0.6);
+}
+
+/* Champaña oscura: negro y oro. */
+:root.dark[data-palette='champagne'] {
+    --color-ink-50: #0b0b0c;
+    --color-ink-100: #161616;
+    --color-ink-200: #262524;
+    --color-ink-300: #3a3836;
+    --color-ink-400: #8c8882;
+    --color-ink-500: #aaa59d;
+    --color-ink-600: #c9c4bb;
+    --color-ink-700: #ded9d0;
+    --color-ink-800: #ede9e1;
+    --color-ink-900: #f7f5f0;
+    --color-volt-50: #221c10;
+    --color-volt-100: #2e2615;
+    --color-volt-200: #43381f;
+    --color-volt-300: #6b5a33;
+    --color-volt-400: #c9a86a;
+    --color-volt-500: #d1b076;
+    --color-volt-600: #d9b871;
+    --color-volt-700: #e6cb92;
+    --color-volt-800: #f0ddb4;
+    --color-volt-900: #f8eed6;
+    --color-pulse-50: #1f1a10;
+    --color-pulse-200: #4a3d22;
+    --color-pulse-300: #e0c995;
+    --color-pulse-400: #c9a86a;
+    --color-pulse-600: #e0c995;
+    --color-surface: #131312;
+    --color-brand-from: #b8954f;
+    --color-brand-via: #c9a86a;
+    --color-brand-to: #e0c995;
+    --color-on-brand: #0b0b0c;
+    --color-selected: #d9b871;
+    --color-on-selected: #0b0b0c;
+    --color-progress-from: #a1803e;
+    --color-progress-to: #e0c995;
+    --color-glow-1: rgb(201 168 106 / 0.1);
+    --color-glow-2: rgb(255 255 255 / 0.03);
+    --radius-card: 0.875rem;
+    --radius-control: 0.5rem;
+    --shadow-glow: 0 10px 24px -14px rgb(201 168 106 / 0.45);
+}
+
+/* Salvia oscura: bosque nocturno. */
+:root.dark[data-palette='sage'] {
+    --color-ink-50: #0e1210;
+    --color-ink-100: #161c18;
+    --color-ink-200: #232b26;
+    --color-ink-300: #36423a;
+    --color-ink-400: #84918a;
+    --color-ink-500: #a3afa7;
+    --color-ink-600: #c2ccc5;
+    --color-ink-700: #d8e0da;
+    --color-ink-800: #e9eeea;
+    --color-ink-900: #f4f7f4;
+    --color-volt-50: #14251a;
+    --color-volt-100: #1b3123;
+    --color-volt-200: #24422f;
+    --color-volt-300: #33603f;
+    --color-volt-400: #84af92;
+    --color-volt-500: #8fbb9d;
+    --color-volt-600: #9cc9a9;
+    --color-volt-700: #b5d8bf;
+    --color-volt-800: #cfe6d6;
+    --color-volt-900: #e6f2ea;
+    --color-pulse-50: #1d1c12;
+    --color-pulse-200: #403b22;
+    --color-pulse-300: #d4cb9c;
+    --color-pulse-400: #bfb173;
+    --color-pulse-600: #d4cb9c;
+    --color-surface: #141a16;
+    --color-brand-from: #5e9170;
+    --color-brand-via: #6e9f7e;
+    --color-brand-to: #84af92;
+    --color-on-brand: #0e1210;
+    --color-selected: #9cc9a9;
+    --color-on-selected: #0e1210;
+    --color-progress-from: #5e9170;
+    --color-progress-to: #b5d8bf;
+    --color-glow-1: rgb(94 145 112 / 0.14);
+    --color-glow-2: rgb(191 177 115 / 0.06);
+    --shadow-glow: 0 12px 28px -12px rgb(94 145 112 / 0.4);
+}
+
+.dark .keep-dark {
+    --color-ink-50: #f5f7fb;
+    --color-ink-100: #e9edf5;
+    --color-ink-200: #d3d9e6;
+    --color-ink-300: #aab4c9;
+    --color-ink-400: #7a87a3;
+    --color-ink-500: #56627e;
+    --color-ink-600: #3d4763;
+    --color-ink-700: #2a324a;
+    --color-ink-800: #161c30;
+    --color-ink-900: #0c1122;
+    --color-ink-950: #060914;
+    --color-volt-50: #eef0ff;
+    --color-volt-100: #e0e3ff;
+    --color-volt-200: #c6caff;
+    --color-volt-300: #a3a6ff;
+    --color-volt-600: #5a42e9;
+    --color-volt-700: #4c34cd;
+    --color-volt-800: #3e2da5;
+    --color-volt-900: #352b83;
+    --color-surface: #ffffff;
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+        scroll-behavior: smooth;
+    }
+
+    /* Difuminados de la paleta: arriba a la derecha y a media altura a la izquierda. */
+    body {
+        @apply bg-ink-50 font-sans text-ink-900 antialiased;
+        background-image:
+            radial-gradient(42rem 32rem at 100% -6rem, var(--color-glow-1), transparent 70%),
+            radial-gradient(36rem 30rem at -8rem 60%, var(--color-glow-2), transparent 70%);
+        background-attachment: fixed;
+        background-repeat: no-repeat;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+}
+
+@utility brand-gradient {
+    background-image: linear-gradient(120deg, var(--color-brand-from) 0%, var(--color-brand-via) 50%, var(--color-brand-to) 100%);
+    color: var(--color-on-brand);
+}
+
+/* Barras de avance (pedido, recorrido): más saturadas que el botón para que se lean. */
+@utility progress-gradient {
+    background-image: linear-gradient(90deg, var(--color-progress-from), var(--color-progress-to));
+}
+
+@utility brand-text {
+    background-image: linear-gradient(120deg, var(--color-volt-500) 0%, var(--color-volt-400) 45%, var(--color-pulse-400) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+/* Rótulo pequeño sobre los títulos («TIENDA EN LÍNEA»), con su línea a la izquierda. */
+@utility eyebrow {
+    @apply flex items-center gap-3 text-[11px] font-semibold tracking-[0.2em] text-volt-600 uppercase before:h-px before:w-8 before:bg-current before:content-[''];
+}
+
+@utility hero-grid {
+    background-image:
+        linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 75%);
+}
+
+@utility btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] px-5 py-3 text-sm font-semibold transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-500 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility btn-primary {
+    @apply btn brand-gradient shadow-glow hover:brightness-105 active:scale-[0.98];
+}
+
+@utility btn-dark {
+    @apply btn bg-ink-900 text-ink-50 hover:bg-ink-800 active:scale-[0.98];
+}
+
+@utility btn-ghost {
+    @apply btn border border-ink-200 bg-surface text-ink-800 hover:border-ink-300 hover:bg-ink-50;
+}
+
+@utility btn-whatsapp {
+    @apply btn bg-[#25D366] text-ink-950 hover:brightness-105 active:scale-[0.98];
+}
+
+@utility card {
+    @apply rounded-card border border-ink-200/70 bg-surface shadow-soft;
+}
+
+@utility field {
+    @apply block w-full rounded-xl border border-ink-200 bg-surface px-4 py-3 text-sm text-ink-900 placeholder:text-ink-400 transition focus:border-volt-500 focus:ring-4 focus:ring-volt-500/15 focus:outline-none;
+}
+
+@utility field-label {
+    @apply mb-1.5 block text-sm font-medium text-ink-700;
+}
+
+@utility chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+}
+
+/* Tiras que se deslizan con el dedo (categorías, fotos) sin barra de desplazamiento visible. */
+@utility no-scrollbar {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}

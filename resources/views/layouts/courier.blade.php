@@ -1,0 +1,39 @@
+@props(['title' => 'Mis entregas'])
+{{--
+    Diseño del portal de mensajeros (ADR-014): pantalla de trabajo para el celular, sin
+    tienda ni carrito. Respeta el tema claro/oscuro del dispositivo.
+--}}
+<!DOCTYPE html>
+<html lang="es-CO" class="h-full" data-palette="{{ app(\App\Support\StoreAppearance::class)->paletteFor(auth()->user())->value }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#060914">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{ $title }} · IComez</title>
+    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    <script>
+        (() => {
+            const saved = localStorage.getItem('icomez-theme');
+            const dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            document.documentElement.classList.toggle('dark', dark);
+        })();
+    </script>
+    @fonts
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="min-h-full">
+    <header class="sticky top-0 z-30 border-b border-ink-100 bg-surface/90 backdrop-blur-xl">
+        <div class="mx-auto flex h-14 max-w-2xl items-center justify-between gap-3 px-4">
+            <span class="flex items-center gap-2"><x-store.logo/><span class="rounded-full bg-volt-50 px-2 py-0.5 text-xs font-semibold text-volt-700">Mensajeros</span></span>
+            <form method="post" action="{{ route('store.logout') }}">
+                @csrf
+                <button type="submit" class="rounded-full px-3 py-2 text-sm font-medium text-ink-600 hover:bg-ink-100">Salir</button>
+            </form>
+        </div>
+    </header>
+    <main class="mx-auto max-w-2xl px-4 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+        {{ $slot }}
+    </main>
+</body>
+</html>

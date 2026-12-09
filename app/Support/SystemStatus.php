@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\CatalogSyncRun;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Throwable;
+
+/**
+ * Estado técnico del sistema para el administrador (ADR-002, Redis opcional). Solo lectura:
+ * qué motor usan la cola, la caché y las sesiones, si Redis responde, cuántos trabajos esperan
+ * o fallaron y cuándo corrió la última sincronización de catálogos. Cambiar a Redis es una
+ * configuración del servidor (.env), no del panel, para no dejar la tienda caída con un clic.
+ */
+final class SystemStatus
+{
+    /** Minutos que puede esperar el trabajo más antiguo antes de avisar que la cola está detenida. */
+    public const STALLED_AFTER_MINUTES = 5;
+
+    /** Segundos máximos para comprobar que Redis responde (no debe demorar la página). */
+    private const REDIS_TIMEOUT_SECONDS = 1.0;
+
+    /** Nombre legible del motor configurado. */
+    public static function driverLabel(?string $driver): string
+    {
+        return match ($driver) {
+            'database' => 'Base de datos (PostgreSQL)',
+            'redis' => 'Redis',
+            'sync' => 'Inmediata (sin cola)',
+            'array' => 'Memoria (solo pruebas)',
+            'file' => 'Archivos',
+            default => (string) $driver,
+        };
+    }
+
+    public function queueDriver(): string
+    {
+        return (string) config('queue.connections.'.config('queue.default').'.driver', config('queue.default'));
+    }
+
+    public function cacheDriver(): string
+    {
+        return (string) config('cache.stores.'.config('cache.default').'.driver', config('cache.default'));
+    }
+
+    public function sessionDriver(): string
+    {
+        return (string) config('session.driver');
+    }
+
+    /** Se usa Redis en alguna pieza (cola, caché o sesiones). */
+    public function usesRedis(): bool
+    {
+        return in_array('redis', [$this->queueDriver(), $this->cacheDriver(), $this->sessionDriver()], true);
+    }
+
+    /** Redis acepta conexiones en su puerto (prueba rápida, sin depender de que esté en uso). */
+    public function redisReachable(): bool
+    {
+        $host = (string) config('database.redis.default.host', '127.0.0.1');
+        $port = (int) config('database.redis.default.port', 6379);
+
+        $socket = @fsockopen($host, $port, $errorCode, $errorMessage, self::REDIS_TIMEOUT_SECONDS);
+
+        if ($socket === false) {
+            return false;
+        }
+
+        fclose($socket);
+
+        return true;
+    }
+
+    /** Trabajos esperando en la cola; null si no se puede saber (por ejemplo, Redis caído). */
+    public function pendingJobs(): ?int
+    {
+        try {
+            return match ($this->queueDriver()) {
+                'database' => DB::table((string) config('queue.connections.database.table', 'jobs'))->count(),
+                'redis' => $this->redisReachable() ? Queue::size() : null,
+                default => 0,
+            };
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Desde cuándo espera el trabajo más antiguo sin tomar (solo con la cola en la base de datos). */
+    public function oldestPendingSince(): ?CarbonInterface
+    {
+        if ($this->queueDriver() !== 'database') {
+            return null;
+        }
+
+        // Solo los que nadie ha tomado: uno en curso (por ejemplo, una sincronización larga) no es una cola detenida.
+        $createdAt = DB::table((string) config('queue.connections.database.table', 'jobs'))->whereNull('reserved_at')->min('created_at');
+
+        return $createdAt === null ? null : now()->setTimestamp((int) $createdAt);
+    }
+
+    /** La cola tiene trabajos viejos sin procesar: probablemente el proceso de la cola no está corriendo. */
+    public function queueLooksStalled(): bool
+    {
+        $oldest = $this->oldestPendingSince();
+
+        return $oldest !== null && $oldest->lt(now()->subMinutes(self::STALLED_AFTER_MINUTES));
+    }
+
+    public function failedJobs(): int
+    {
+        return DB::table((string) config('queue.failed.table', 'failed_jobs'))->count();
+    }
+
+    public function lastFailureAt(): ?CarbonInterface
+    {
+        $failedAt = DB::table((string) config('queue.failed.table', 'failed_jobs'))->max('failed_at');
+
+        return $failedAt === null ? null : now()->parse((string) $failedAt);
+    }
+
+    public function lastCatalogSync(): ?CatalogSyncRun
+    {
+        return CatalogSyncRun::query()->latest('started_at')->first();
+    }
+}

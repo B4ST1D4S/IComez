@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Models;
+
+use App\Domain\Codes\SupplierShortCode;
+use App\Enums\PaymentTerms;
+use App\Enums\SupplierStatus;
+use App\Models\Concerns\Auditable;
+use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HasVisibleCode;
+use App\Support\CurrentOrganization;
+use Database\Factories\SupplierFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+
+/**
+ * Proveedor (sección 7). Código visible PROV-00001.
+ *
+ * @property int $id
+ * @property int $organization_id
+ * @property string $code
+ * @property ?string $short_code Abreviatura visible (VTC_01)
+ * @property string $name
+ * @property SupplierStatus $status
+ * @property ?PaymentTerms $payment_terms
+ * @property ?array<int, string> $delivery_modes
+ * @property ?Carbon $catalog_access_authorized_at
+ * @property string $stock_confirmation_mode catalog | ask | api (ADR-018)
+ * @property string $stock_question_channel link | whatsapp | none (ADR-018)
+ */
+#[Fillable([
+    'stock_confirmation_mode', 'stock_question_channel', 'short_code',
+    'name', 'legal_name', 'tax_id', 'supplier_type', 'status', 'city', 'address', 'catalog_url',
+    'catalog_access_authorized_at', 'payment_terms', 'credit_days', 'delivery_modes',
+    'preparation_days', 'dispatch_days', 'warranty_policy', 'return_policy', 'notes',
+])]
+class Supplier extends Model
+{
+    /** @use HasFactory<SupplierFactory> */
+    use Auditable, BelongsToOrganization, HasFactory, HasVisibleCode, SoftDeletes;
+
+    public static function codePrefix(): string
+    {
+        return 'PROV';
+    }
+
+    public static function codeDigits(): int
+    {
+        return 5;
+    }
+
+    /** La abreviatura visible (VTC_01) se genera sola si queda vacía, al crear o al editar. */
+    protected static function booted(): void
+    {
+        static::saving(function (self $supplier): void {
+            if (blank($supplier->short_code)) {
+                // Al crear, «saving» corre antes de que BelongsToOrganization asigne la organización.
+                $organizationId = (int) ($supplier->organization_id ?: app(CurrentOrganization::class)->id());
+                $supplier->short_code = SupplierShortCode::next($organizationId, $supplier->name, $supplier->id);
+            }
+        });
+    }
+
+    /**
+     * Valores por defecto en memoria (iguales a los de la base de datos).
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['stock_confirmation_mode' => 'ask', 'stock_question_channel' => 'link', 'status' => 'active'];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => SupplierStatus::class,
+            'payment_terms' => PaymentTerms::class,
+            'delivery_modes' => 'array',
+            'catalog_access_authorized_at' => 'datetime',
+        ];
+    }
+
+    /** @return HasMany<SupplierContact, $this> */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(SupplierContact::class);
+    }
+
+    /** @return HasOne<SupplierContact, $this> */
+    public function primaryContact(): HasOne
+    {
+        return $this->hasOne(SupplierContact::class)->where('is_primary', true);
+    }
+
+    /** @return HasMany<SupplierOffer, $this> */
+    public function offers(): HasMany
+    {
+        return $this->hasMany(SupplierOffer::class);
+    }
+}

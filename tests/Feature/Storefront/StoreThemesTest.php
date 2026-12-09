@@ -1,0 +1,196 @@
+<?php
+
+use App\Domain\Sales\Cart as CartStore;
+use App\Domain\Storefront\StorefrontRuleException;
+use App\Domain\Storefront\StoreThemes;
+use App\Enums\StoreTheme;
+use App\Filament\Resources\StoreSections\Pages\ManageStoreSections;
+use App\Livewire\Store\Cart;
+use App\Models\Organization;
+use App\Models\StoreSection;
+use App\Models\StoreThemeVersion;
+use App\Models\User;
+use App\Support\CurrentOrganization;
+use App\Support\StoreSections;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Livewire\Livewire;
+
+/** Personal de la organización de la tienda con el rol dado. */
+function themeStaff(string $role): User
+{
+    $user = User::factory()->create(['organization_id' => app(CurrentOrganization::class)->getOrFail()->id]);
+    $user->assignRole($role);
+
+    return $user->refresh();
+}
+
+beforeEach(function () {
+    $this->organization = storefrontOrganization();
+    (new RolesAndPermissionsSeeder)->run();
+});
+
+it('el tema Original no agrega nada: la tienda se ve como siempre', function () {
+    $this->get('/')->assertOk()
+        ->assertDontSee('data-theme=', false)
+        ->assertDontSee('st-mega-bar', false)
+        ->assertDontSee('st-neo-ticker', false);
+});
+
+it('elegir un borrador no cambia la tienda; publicarlo sí, y queda en el historial', function () {
+    $admin = themeStaff('admin');
+    $themes = app(StoreThemes::class);
+
+    $themes->saveDraft($this->organization, StoreTheme::MegaMarket, $admin);
+    $this->get('/')->assertDontSee('data-theme=', false);
+
+    $themes->publishDraft($this->organization, $admin);
+
+    expect($this->organization->fresh()->store_theme)->toBe(StoreTheme::MegaMarket);
+    $this->get('/')->assertOk()->assertSee('data-theme="mega"', false)->assertSee('Todas las categorías');
+
+    $published = StoreThemeVersion::query()->sole();
+    expect($published->status)->toBe(StoreThemeVersion::PUBLISHED)
+        ->and($published->published_by)->toBe($admin->id)
+        ->and($published->published_at)->not->toBeNull();
+});
+
+it('se puede volver a una versión anterior y al diseño original', function () {
+    $admin = themeStaff('admin');
+    $themes = app(StoreThemes::class);
+
+    $future = $themes->publishTheme($this->organization, StoreTheme::FutureMarket, $admin);
+    $themes->publishTheme($this->organization, StoreTheme::NeoCommerce, $admin);
+
+    expect($future->fresh()->status)->toBe(StoreThemeVersion::SUPERSEDED);
+
+    $themes->restore($this->organization, $future->fresh(), $admin);
+    expect($this->organization->fresh()->store_theme)->toBe(StoreTheme::FutureMarket)
+        ->and(StoreThemeVersion::query()->where('restored_from_id', $future->id)->exists())->toBeTrue()
+        ->and(StoreThemeVersion::query()->where('status', StoreThemeVersion::PUBLISHED)->count())->toBe(1);
+
+    $themes->restoreOriginal($this->organization, $admin);
+    expect($this->organization->fresh()->store_theme)->toBe(StoreTheme::Original);
+    $this->get('/')->assertDontSee('data-theme=', false);
+});
+
+it('marketing prepara borradores pero no publica; un vendedor ni siquiera elige', function () {
+    $themes = app(StoreThemes::class);
+    $marketing = themeStaff('marketing');
+
+    $themes->saveDraft($this->organization, StoreTheme::PremiumStore, $marketing);
+
+    expect(fn () => $themes->publishDraft($this->organization, $marketing))->toThrow(StorefrontRuleException::class, 'permiso')
+        ->and(fn () => $themes->restoreOriginal($this->organization, $marketing))->toThrow(StorefrontRuleException::class, 'permiso')
+        ->and($this->organization->fresh()->store_theme)->toBe(StoreTheme::Original);
+
+    $seller = themeStaff('seller');
+    expect(fn () => $themes->saveDraft($this->organization, StoreTheme::NeoCommerce, $seller))->toThrow(StorefrontRuleException::class, 'permiso');
+});
+
+it('la vista previa solo la ve quien la abre; los clientes siguen viendo el tema publicado', function () {
+    $marketing = themeStaff('marketing');
+
+    $this->actingAs($marketing)
+        ->get(route('store.theme-preview', ['theme' => 'neo', 'pagina' => 'catalogo']))
+        ->assertRedirect(route('store.catalog'));
+
+    $this->actingAs($marketing)->get('/')->assertSee('data-theme="neo"', false)->assertSee('Vista previa:');
+
+    auth()->logout();
+    $this->flushSession();
+    $this->get('/')->assertDontSee('data-theme=', false)->assertDontSee('Vista previa:');
+
+    $customer = User::factory()->create(['organization_id' => $this->organization->id]);
+    $customer->assignRole('customer');
+    $this->actingAs($customer)->get(route('store.theme-preview', ['theme' => 'neo']))->assertForbidden();
+
+    expect($this->organization->fresh()->store_theme)->toBe(StoreTheme::Original);
+});
+
+it('inicio, catálogo, producto y pedido vivo funcionan con los cinco temas', function () {
+    $admin = themeStaff('admin');
+    foreach (StoreSections::suggested() as $attributes) {
+        StoreSection::query()->create($attributes);
+    }
+    $variant = sellableVariant();
+    $product = $variant->product;
+    $product->images()->create(['path' => 'products/demo.jpg', 'sort_order' => 1]);
+
+    foreach (StoreTheme::cases() as $theme) {
+        app(StoreThemes::class)->publishTheme($this->organization, $theme, $admin);
+
+        // Botones sociales: siempre en Vitrina Social; en los demás estilos, solo si se activan.
+        $buttons = $theme === StoreTheme::SocialShowcase ? 'assertSee' : 'assertDontSee';
+        $this->get('/')->assertOk()->{$buttons}('class="sa sa-', false);
+        $this->get(route('store.catalog'))->assertOk()->assertSee($product->name)->{$buttons}('class="sa sa-', false);
+        $this->get($product->storeUrl())->assertOk()->assertSee($product->name)->{$buttons}('sa sa-page', false);
+        $this->get(route('store.discover'))->assertOk()->assertSee($product->name)->assertSee('Lo quiero');
+        $this->get(route('store.saved'))->assertOk()->assertSee('Mis guardados');
+        $this->postJson(route('store.reactions.toggle', $product->id), ['kind' => 'like'])->assertOk();
+
+        app(CartStore::class)->add($variant->id);
+        Livewire::test(Cart::class)->assertSee($product->name);
+        app(CartStore::class)->clear();
+    }
+
+    expect($product->fresh()->price ?? null)->toBe($product->price ?? null);
+});
+
+it('en el panel se ven los temas y el administrador publica con confirmación', function () {
+    $admin = themeStaff('admin');
+    $this->actingAs($admin);
+
+    Livewire::test(ManageStoreSections::class)
+        ->assertSee('Estilo de la tienda')
+        ->assertSee('Future Market')
+        ->assertSee('Mega Market')
+        ->callAction('saveThemeDraft', arguments: ['theme' => 'premium'])
+        ->assertSee('Borrador')
+        ->callAction('publishDraft')
+        ->assertHasNoActionErrors();
+
+    expect(Organization::query()->find($this->organization->id)->store_theme)->toBe(StoreTheme::PremiumStore);
+});
+
+it('Black Friday solo muestra descuentos y cuenta regresiva reales', function () {
+    $admin = themeStaff('admin');
+    foreach (StoreSections::suggested() as $attributes) {
+        StoreSection::query()->create($attributes);
+    }
+    $plain = sellableVariant(price: 50_000);
+    app(StoreThemes::class)->publishTheme($this->organization, StoreTheme::BlackFriday, $admin);
+
+    $this->get('/')->assertOk()
+        ->assertSee('data-theme="blackfriday"', false)
+        ->assertSee('data-force-dark', false)
+        ->assertDontSee('Termina en')
+        ->assertDontSee('Ahorras');
+
+    $deal = sellableVariant(price: 75_000);
+    $deal->forceFill(['compare_at_price' => 100_000])->save();
+    StoreSection::query()->where('type', 'on_sale')->update(['ends_at' => now()->addDays(2)]);
+
+    $this->get('/')->assertOk()
+        ->assertSee('<small>Hasta</small> <b>-25%</b>', false)
+        ->assertSee('bf-card group is-deal', false)
+        ->assertSee('Termina en')
+        ->assertSee('Ahorras $25.000');
+
+    expect($plain->fresh()->price)->toBe(50_000);
+});
+
+it('Black Friday reproduce con transición las fotos de los productos con varias fotos', function () {
+    $admin = themeStaff('admin');
+    $multi = sellableVariant(price: 40_000)->product;
+    $multi->images()->create(['path' => 'products/a.jpg', 'sort_order' => 1]);
+    $multi->images()->create(['path' => 'products/b.jpg', 'sort_order' => 2]);
+    $single = sellableVariant(price: 30_000)->product;
+    $single->images()->create(['path' => 'products/c.jpg', 'sort_order' => 1]);
+    app(StoreThemes::class)->publishTheme($this->organization, StoreTheme::BlackFriday, $admin);
+
+    $html = $this->get(route('store.catalog'))->assertOk()->getContent();
+
+    expect(substr_count($html, 'bf-media bf-media-multi'))->toBe(1)
+        ->and($html)->toContain('x-intersect:enter.threshold.50="play()"')
+        ->and($html)->toContain('bf-count');
+});

@@ -1,0 +1,353 @@
+<?php
+
+namespace App\Filament\Resources\StoreSections\Pages;
+
+use App\Domain\Storefront\StorefrontRuleException;
+use App\Domain\Storefront\StoreThemes;
+use App\Enums\StorePalette;
+use App\Enums\StoreTheme;
+use App\Filament\Resources\StoreSections\StoreSectionResource;
+use App\Models\Organization;
+use App\Models\StoreSection;
+use App\Models\StoreThemeVersion;
+use App\Models\User;
+use App\Support\CurrentOrganization;
+use App\Support\SocialSettings;
+use App\Support\StoreAppearance;
+use App\Support\StoreSections;
+use Closure;
+use Filament\Actions\Action;
+use Filament\Actions\CreateAction;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\ManageRecords;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Html;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\HtmlString;
+
+/**
+ * Diseño de la tienda: estilo (ADR-019), paleta de colores (ADR-015), botones sociales
+ * (ADR-020) y secciones del inicio, en una sola página. Solo cambian la presentación.
+ */
+class ManageStoreSections extends ManageRecords
+{
+    protected static string $resource = StoreSectionResource::class;
+
+    protected static ?string $title = 'Diseño de la tienda';
+
+    protected ?string $subheading = 'Todo lo que define cómo se ve la tienda en un solo lugar: estilo, paleta de colores, botones sociales y las secciones del inicio (arrástralas para ordenarlas, actívalas o prográmalas por fechas).';
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            View::make('filament.store-themes')
+                ->visible(fn () => $this->user()->can('themes.view'))
+                ->viewData(fn () => $this->themesData()),
+            EmbeddedTable::make(),
+        ]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('suggested')
+                ->label('Cargar inicio sugerido')
+                ->icon(Heroicon::OutlinedSparkles)
+                ->color('gray')
+                ->visible(fn () => ! StoreSection::query()->exists())
+                ->requiresConfirmation()
+                ->modalDescription('Crea portada, beneficios, promociones, tendencia, categorías y recién llegados para que los edites.')
+                ->action(function (): void {
+                    foreach (StoreSections::suggested() as $attributes) {
+                        StoreSection::query()->create($attributes);
+                    }
+
+                    Notification::make()->success()->title('Inicio sugerido cargado')->send();
+                }),
+            Action::make('preview')->label('Ver la tienda')->icon(Heroicon::OutlinedEye)->color('gray')
+                ->url(route('store.home'), shouldOpenInNewTab: true),
+            CreateAction::make()->label('Nueva sección'),
+        ];
+    }
+
+    /** Guarda un tema como borrador: la tienda no cambia hasta publicarlo. */
+    public function saveThemeDraftAction(): Action
+    {
+        return Action::make('saveThemeDraft')
+            ->label('Elegir como borrador')
+            ->icon(Heroicon::OutlinedPencilSquare)
+            ->color('gray')
+            ->size('sm')
+            ->visible(fn () => $this->user()->can('themes.select'))
+            ->action(fn (array $arguments) => $this->attempt(
+                fn (StoreThemes $themes) => $themes->saveDraft($this->organization(), $this->themeFrom($arguments), $this->user()),
+                'Borrador guardado: revísalo con «Vista previa» y publícalo cuando quieras.',
+            ));
+    }
+
+    /** Publica un tema directamente (con confirmación). */
+    public function publishThemeAction(): Action
+    {
+        return Action::make('publishTheme')
+            ->label('Publicar')
+            ->icon(Heroicon::OutlinedRocketLaunch)
+            ->size('sm')
+            ->visible(fn () => $this->user()->can('themes.publish'))
+            ->requiresConfirmation()
+            ->modalHeading(fn (array $arguments) => '¿Publicar «'.$this->themeFrom($arguments)->getLabel().'»?')
+            ->modalDescription('Todos los clientes verán la tienda con este estilo. Productos, precios, pedidos y pagos no cambian. Puedes volver atrás desde el historial.')
+            ->modalSubmitActionLabel('Sí, publicar')
+            ->action(fn (array $arguments) => $this->attempt(
+                fn (StoreThemes $themes) => $themes->publishTheme($this->organization(), $this->themeFrom($arguments), $this->user()),
+                'Tema publicado en la tienda.',
+            ));
+    }
+
+    public function publishDraftAction(): Action
+    {
+        return Action::make('publishDraft')
+            ->label('Publicar borrador')
+            ->icon(Heroicon::OutlinedRocketLaunch)
+            ->visible(fn () => $this->user()->can('themes.publish'))
+            ->requiresConfirmation()
+            ->modalHeading('¿Publicar el borrador?')
+            ->modalDescription('Todos los clientes verán la tienda con el tema del borrador. Puedes volver atrás desde el historial.')
+            ->modalSubmitActionLabel('Sí, publicar')
+            ->action(fn () => $this->attempt(
+                fn (StoreThemes $themes) => $themes->publishDraft($this->organization(), $this->user()),
+                'Borrador publicado en la tienda.',
+            ));
+    }
+
+    public function discardDraftAction(): Action
+    {
+        return Action::make('discardDraft')
+            ->label('Descartar')
+            ->color('gray')
+            ->visible(fn () => $this->user()->can('themes.select'))
+            ->requiresConfirmation()
+            ->modalHeading('¿Descartar el borrador?')
+            ->action(fn () => $this->attempt(
+                fn (StoreThemes $themes) => $themes->discardDraft($this->organization(), $this->user()),
+                'Borrador descartado.',
+            ));
+    }
+
+    public function restoreOriginalAction(): Action
+    {
+        return Action::make('restoreOriginal')
+            ->label('Restaurar original')
+            ->icon(Heroicon::OutlinedArrowUturnLeft)
+            ->color('gray')
+            ->size('sm')
+            ->visible(fn () => $this->user()->can('themes.restore'))
+            ->requiresConfirmation()
+            ->modalHeading('¿Volver al diseño original de IComez?')
+            ->modalDescription('La tienda vuelve a verse como siempre (Tema 01). Queda en el historial.')
+            ->modalSubmitActionLabel('Sí, restaurar')
+            ->action(fn () => $this->attempt(
+                fn (StoreThemes $themes) => $themes->restoreOriginal($this->organization(), $this->user()),
+                'La tienda volvió al diseño original.',
+            ));
+    }
+
+    public function restoreVersionAction(): Action
+    {
+        return Action::make('restoreVersion')
+            ->label('Volver a esta versión')
+            ->icon(Heroicon::OutlinedArrowUturnLeft)
+            ->color('gray')
+            ->size('xs')
+            ->link()
+            ->visible(fn () => $this->user()->can('themes.restore'))
+            ->requiresConfirmation()
+            ->modalHeading('¿Volver a esta versión?')
+            ->modalDescription('Se publica de nuevo ese tema. La versión actual queda en el historial.')
+            ->modalSubmitActionLabel('Sí, volver')
+            ->action(function (array $arguments): void {
+                $version = StoreThemeVersion::query()->find((int) ($arguments['version'] ?? 0));
+
+                if (! $version instanceof StoreThemeVersion) {
+                    Notification::make()->danger()->title('Esa versión ya no existe.')->send();
+
+                    return;
+                }
+
+                $this->attempt(
+                    fn (StoreThemes $themes) => $themes->restore($this->organization(), $version, $this->user()),
+                    'Versión restaurada en la tienda.',
+                );
+            });
+    }
+
+    /**
+     * Botones sociales y «Descubre» (ADR-020): qué botones salen y en qué estilos.
+     * Los comentarios quedan para la fase 2.
+     */
+    public function socialSettingsAction(): Action
+    {
+        return Action::make('socialSettings')
+            ->label('Botones sociales y Descubre')
+            ->icon(Heroicon::OutlinedHeart)
+            ->color('gray')
+            ->size('sm')
+            ->visible(fn () => $this->user()->can('themes.customize'))
+            ->modalHeading('Botones sociales y «Descubre»')
+            ->modalDescription('«Me gusta», «Guardar» y «Compartir» funcionan con o sin cuenta. Los comentarios llegarán en una segunda fase.')
+            ->fillForm(function (): array {
+                $settings = app(SocialSettings::class)->all($this->organization());
+
+                return [
+                    'feed' => $settings['feed'],
+                    'buttons' => array_keys(array_filter($settings['buttons'])),
+                    'themes' => $settings['themes'],
+                    'slide_seconds' => (string) $settings['slide_seconds'],
+                ];
+            })
+            ->schema([
+                Toggle::make('feed')->label('Mostrar «Descubre» (catálogo en formato de feed vertical)'),
+                CheckboxList::make('buttons')->label('Botones')->options(SocialSettings::BUTTONS)->columns(3),
+                CheckboxList::make('themes')->label('Estilos donde salen en las tarjetas y la ficha')
+                    ->options(collect(StoreTheme::cases())->mapWithKeys(fn (StoreTheme $theme) => [$theme->value => $theme->getLabel()]))
+                    ->columns(2)
+                    ->helperText('En «Descubre» y en el estilo «Vitrina Social» salen siempre los botones encendidos.'),
+                Select::make('slide_seconds')->label('Segundos por foto (fotos que pasan solas)')
+                    ->options(collect(SocialSettings::SLIDE_SECONDS_OPTIONS)->mapWithKeys(fn (float $seconds) => [(string) $seconds => str_replace('.', ',', (string) $seconds).' s']))
+                    ->selectablePlaceholder(false)
+                    ->helperText('Vitrina Social y «Descubre». Los videos de producto duran lo que dure el video.'),
+            ])
+            ->action(function (array $data): void {
+                abort_unless($this->user()->can('themes.customize'), 403);
+
+                $this->organization()->forceFill(['social_settings' => SocialSettings::normalize($data)])->save();
+                Notification::make()->success()->title('Botones sociales guardados')->send();
+            });
+    }
+
+    /**
+     * Paleta de colores de la tienda (ADR-015), dentro del mismo módulo que el estilo: la paleta
+     * que ven todos y las que puede elegir el cliente registrado desde el botón de la luna.
+     */
+    public function paletteSettingsAction(): Action
+    {
+        return Action::make('paletteSettings')
+            ->label(fn (): string => 'Paleta: '.$this->organization()->store_palette->getLabel())
+            ->icon(Heroicon::OutlinedSwatch)
+            ->color('gray')
+            ->size('sm')
+            ->visible(fn () => $this->user()->can('storefront.manage'))
+            ->modalHeading('Paleta de colores')
+            ->modalDescription('Cada paleta tiene su versión clara y su versión oscura. El cliente cambia entre claro y oscuro con el botón de la luna. Se combina con cualquier estilo.')
+            ->modalWidth('4xl')
+            ->modalSubmitActionLabel('Guardar paleta')
+            ->fillForm(fn (): array => [
+                'store_palette' => $this->organization()->store_palette->value,
+                'allowed_palettes' => $this->organization()->allowed_palettes ?? [],
+            ])
+            ->schema(function (): array {
+                $options = collect(StorePalette::cases())->mapWithKeys(fn (StorePalette $palette) => [$palette->value => $palette->getLabel()]);
+                $descriptions = collect(StorePalette::cases())->mapWithKeys(fn (StorePalette $palette) => [$palette->value => $palette->getDescription()]);
+
+                return [
+                    Html::make(fn () => self::palettePreview()),
+                    Radio::make('store_palette')->label('Paleta de la tienda (la ven todos los visitantes)')->required()->options($options)->descriptions($descriptions)->columns(2),
+                    CheckboxList::make('allowed_palettes')->label('Paletas que un cliente con cuenta puede elegir')
+                        ->helperText('Desde el botón de la luna. Si no marcas ninguna, todos ven la paleta de la tienda.')
+                        ->options($options)->columns(3)->bulkToggleable(),
+                ];
+            })
+            ->action(function (array $data): void {
+                abort_unless($this->user()->can('storefront.manage'), 403);
+
+                // Se guarda sobre la organización activa (la misma que usa la tienda en esta petición).
+                app(StoreAppearance::class)->saveOrganizationPalettes(
+                    app(CurrentOrganization::class)->getOrFail(),
+                    StorePalette::from((string) $data['store_palette']),
+                    (array) ($data['allowed_palettes'] ?? []),
+                );
+                Notification::make()->success()->title('Paleta guardada')->body('Recarga la tienda para verla.')->send();
+            });
+    }
+
+    /** Muestra de cada paleta en claro y en oscuro: rótulo, nombre y botón principal. */
+    private static function palettePreview(): HtmlString
+    {
+        $cards = collect(StorePalette::cases())->map(function (StorePalette $palette): string {
+            $light = $palette->swatches();
+            $dark = $palette->darkSwatches();
+
+            return '<div style="border:1px solid rgb(127 127 127 / .25);border-radius:16px;overflow:hidden;min-width:0">'
+                .'<div style="background:'.$light['background'].';padding:12px">'
+                .'<div style="color:'.$light['accent'].';font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase">— Claro</div>'
+                .'<div style="color:'.$light['text'].';font-weight:600;font-size:14px;margin:6px 0 8px">'.e($palette->getLabel()).'</div>'
+                .'<span style="display:inline-block;background:'.$light['button'].';color:'.$palette->buttonText().';border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600">Lo quiero</span>'
+                .'</div>'
+                .'<div style="background:'.$dark['background'].';padding:8px 12px;display:flex;align-items:center;justify-content:space-between">'
+                .'<span style="color:'.$dark['accent'].';font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase">— Oscuro</span>'
+                .'<span style="width:14px;height:14px;border-radius:999px;background:'.$dark['accent'].'"></span>'
+                .'</div></div>';
+        })->implode('');
+
+        return new HtmlString('<div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">'.$cards.'</div>');
+    }
+
+    /** @return array<string, mixed> */
+    private function themesData(): array
+    {
+        $themes = app(StoreThemes::class);
+        $organization = $this->organization();
+        $user = $this->user();
+
+        return [
+            'themes' => StoreTheme::cases(),
+            'published' => $themes->published($organization),
+            'draft' => $themes->draft($organization)?->loadMissing('creator'),
+            'lastChanges' => collect(StoreTheme::cases())->mapWithKeys(fn (StoreTheme $theme) => [$theme->value => $themes->lastChangeOf($organization, $theme)]),
+            'history' => $themes->history($organization, 15),
+            'canPreview' => $user->can('themes.preview'),
+        ];
+    }
+
+    /** Ejecuta una acción de temas y traduce sus errores a una notificación. */
+    private function attempt(Closure $callback, string $success): void
+    {
+        try {
+            $callback(app(StoreThemes::class));
+        } catch (StorefrontRuleException $exception) {
+            Notification::make()->danger()->title($exception->getMessage())->send();
+
+            return;
+        }
+
+        Notification::make()->success()->title($success)->send();
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function themeFrom(array $arguments): StoreTheme
+    {
+        $theme = StoreTheme::tryFrom((string) ($arguments['theme'] ?? ''));
+
+        abort_if($theme === null, 404);
+
+        return $theme;
+    }
+
+    private function organization(): Organization
+    {
+        return Organization::query()->findOrFail(app(CurrentOrganization::class)->id());
+    }
+
+    private function user(): User
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+
+        return $user;
+    }
+}

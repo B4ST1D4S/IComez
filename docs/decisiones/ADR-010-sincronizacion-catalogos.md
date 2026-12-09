@@ -1,0 +1,85 @@
+# ADR-010 — Sincronización de catálogos en línea de proveedores
+
+- Estado: Aprobada (2026-11-28). Desarrolla el punto 4 de ADR-006.
+- Contexto: ViralTech SAS no tiene tiempo de enviar archivos. Autorizó a IComez a consumir su catálogo del enlace `https://vercatalogo.com/catalogoviraltechsas01` (informado por IComez el 2026-11-28; la fecha queda en la ficha del proveedor).
+- Datos confirmados con IComez:
+  - El precio principal del catálogo (`pcia`) es el **costo por unidad a precio de caja, sin IVA**. El IVA que factura el proveedor se configura por fuente (19 % por defecto).
+  - IComez compra unidades a precio de caja y las vende sueltas, como tienda normal.
+  - El catálogo **no publica cantidades** (existencias en 0, sin control de inventario). La disponibilidad se infiere: si está publicado queda «Reportada disponible»; si desaparece u ocultan, la oferta queda «Agotada».
+
+## Decisión
+- Cada fuente (`catalog_sources`) define proveedor, enlace, qué campo de precio es el costo, IVA del proveedor e intervalo de sincronización. Solo sincroniza si el proveedor tiene `catalog_access_authorized_at`.
+- Lectura: igual que la página del catálogo. Abre el enlace público, toma la sesión que entrega a cualquier visitante y pide los productos por páginas de 50, con pausa entre páginas. Solo lectura y solo del catálogo registrado.
+- **Copia editable en IComez:** un producto nuevo se crea **una sola vez**, como «Importado», sin precio y sin publicar. Lleva nombre legible, variante, oferta (con la paca en notas) y copia de las fotos en el almacenamiento propio. Después, la sincronización **solo** actualiza costo, disponibilidad y nombre del proveedor en la oferta. Nunca toca nombre, fotos, descripción ni precio de venta de IComez.
+- **Selección por categoría:** las categorías del proveedor se registran con una sugerencia de categoría IComez. Solo se importan productos nuevos de las categorías que IComez activa.
+- **Cambios de costo:** quedan en el historial con origen `sync`. El precio de venta no cambia solo; el precio mínimo se recalcula y el panel marca en rojo los precios que quedaron por debajo.
+- **Protección:** si el proveedor devuelve menos de la mitad de lo habitual, no se marca nada como agotado y queda un aviso. Las fallas quedan registradas en la fuente.
+- **Publicación rápida:** la acción masiva «Publicar con precio sugerido» pone el precio mínimo (costo + margen + IVA + redondeo) a las variantes sin precio y publica, respetando permisos e historial.
+- **Respaldo manual:** se puede importar un archivo JSON copiado del navegador (por defecto parcial: no marca agotados).
+- **Ejecución:**
+  - El programador corre `icomez:sync-catalogs` cada 15 minutos y cada fuente respeta su intervalo.
+  - En local se inicia con `iniciar-icomez.ps1`, que abre la cola y el programador.
+  - En producción usa cron más Horizon.
+- Permiso nuevo: `catalog_sync.manage` (Compras, Administrador).
+
+## Riesgos
+- vercatalogo puede cambiar su página o su servicio sin aviso. El conector falla de forma controlada, conserva los datos y muestra el error en el panel. La versión de cliente está en `config/icomez.php`.
+- La autorización cubre solo el catálogo de ese enlace. Para otros proveedores se registra su propia autorización.
+
+## Segunda plataforma: Treinta (2026-12-05)
+
+- **Proveedor:** New Barber (`https://catalogo.treinta.co/newbarber`), barbería. Tiene autorización del proveedor; se registra en su ficha como con Viral Tech.
+- **Es una opción nueva:** en «Conectar catálogo» se elige la plataforma («vercatalogo.com» o «Treinta»). El lector de vercatalogo (Viral Tech) no cambió.
+- **Qué reutiliza:** lo que viene después de leer (`CatalogSynchronizer`): categorías del proveedor → IComez, «Sin categoría», novedades, costos, agotados, fotos y piloto automático.
+  - El formato común `ExternalProduct` ganó campos opcionales: cantidad reportada, precio detal de referencia y descripción.
+  - Con vercatalogo esos campos llegan vacíos y todo se comporta igual. Las 44 pruebas previas de catálogo pasan sin cambios.
+- **Cómo lee (`App\Domain\CatalogSync\TreintaClient`):**
+  - Usa solo páginas públicas. Cada lista muestra hasta 12 productos, así que recorre:
+    - las 38 categorías del proveedor (marcas, combos…);
+    - los órdenes que ofrece la tienda (nombre, precio, fecha);
+    - búsquedas con palabras de los nombres, hasta que no aparecen productos nuevos.
+  - Luego abre la ficha de cada producto.
+  - **No usa la función interna de paginación de Treinta:** no es una puerta pública para terceros y el control de permisos la bloqueó.
+- **Precios:**
+  - Variante **«Mayorista»** = costo de IComez; nunca se muestra al cliente.
+  - **«Detal»** = referencia interna, guardada en las notas de la oferta.
+  - El precio de venta lo calcula IComez con su margen (opción b del usuario).
+- **Inventario:**
+  - El stock de la variante mayorista se guarda como cantidad reportada (`supplier_offers.reported_quantity`); en 0 queda agotado.
+  - El stock mínimo va en las notas.
+  - Reservas y stock propio siguen como en ADR-004.
+- **Lectura parcial:** como no hay forma pública de saber el total, lo que no aparece en una lectura **no** se marca agotado. En la prueba real se leyeron 430 productos.
+- **Tiempo:** cerca de 12 minutos (pausa de 250 ms entre páginas, `icomez.treinta.pause_ms`). Por eso «Sincronizar ahora» lo corre en segundo plano (`SyncCatalogSourceJob`).
+- **Pendiente:** aviso cuando el stock del proveedor baje de su mínimo.
+
+### Precio desde el «Detal» del proveedor (2026-12-05)
+
+- **Cambia la opción elegida antes:** el usuario pidió que en New Barber el precio salga del Detal del proveedor, más la mensajería y el IVA si aplica (antes había elegido el margen de IComez).
+- **Es una opción por catálogo, apagada por defecto.** Viral Tech no la usa.
+  - **«Calcular el precio con el precio detal del proveedor»** (`catalog_sources.use_reference_price`): la ganancia fija del producto queda en Detal − Mayorista.
+  - **«Mensajería a sumar por producto»** (`shipping_per_unit`): va al envío incluido del producto.
+  - Con esos dos datos, el motor de precios existente sugiere **Detal + mensajería + IVA (si IComez es responsable)**.
+- **Dónde se aplica (`App\Domain\CatalogSync\ReferencePriceProfit`):**
+  - A productos nuevos y en cada sincronización, solo sobre lo que puso el sistema: si alguien cambió a mano la ganancia o el envío de un producto, se respeta.
+  - El botón **«Aplicar a los productos del catálogo»** reemplaza esos valores en todos los productos del catálogo.
+- **El Detal se guarda aparte:**
+  - En la oferta (`supplier_offers.reference_price`), y se ve en *Productos* como «detal proveedor $…» (solo con permiso de costos).
+  - En la lista del catálogo, junto con el stock y la descripción (`catalog_source_items`), para que lleguen al importar desde «Sin categoría».
+- **Copia previa:** `c:\proyect\respaldos\IComez-2026-12-05-antes-de-detal-treinta`.
+
+## Sincronización rápida de Treinta (2026-12-09)
+
+- **Páginas en paralelo:** se leen de a `icomez.treinta.concurrency` (4) con la pausa por grupo.
+- **Huella:** cada producto guarda en `catalog_source_items.fingerprint` lo que muestra la lista
+  (precio más bajo y más alto, existencia total, visible, nombre y foto). Si no cambió, no se abre
+  su ficha y se usan los datos guardados. Cada `full_read_hours` (24) se leen todas las fichas
+  (`catalog_sources.last_full_read_at`) para cubrir cambios que la lista no muestra.
+- **Verificación en vivo al entrar un pedido:** con el proveedor en «Sí: se confirma solo», se abre
+  la ficha de cada producto pedido en ese momento; si falla, se usa la última sincronización.
+- **Fila propia:** `SyncCatalogSourceJob` va a la cola `sync`; en local `iniciar-icomez.ps1` corre
+  un trabajador para `default` y otro para `sync`. El aviso de cola detenida ignora los trabajos
+  en curso (solo cuenta los que nadie ha tomado).
+
+## Fotos optimizadas al sincronizar (2026-12-09)
+
+Al descargar las fotos del proveedor, `ImageOptimizer` las convierte a WebP con calidad 82 y conserva la resolución; solo achica las que pasan de 2000 px por lado. Si el WebP no pesa menos, se guarda el original. Los GIF no se tocan porque pueden ser animados, y la transparencia y el giro EXIF se respetan. En una muestra de 40 fotos reales el peso bajó un 49 %. Las fotos ya guardadas no cambian.

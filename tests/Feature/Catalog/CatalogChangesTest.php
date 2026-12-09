@@ -1,0 +1,230 @@
+<?php
+
+use App\Domain\Catalog\Actions\BulkUpdateProducts;
+use App\Domain\CatalogSync\CatalogSyncException;
+use App\Domain\CatalogSync\CatalogSynchronizer;
+use App\Domain\CatalogSync\ExternalProduct;
+use App\Domain\CatalogSync\ImportCatalogItems;
+use App\Enums\AvailabilityStatus;
+use App\Enums\CatalogChangeType;
+use App\Enums\ProductStatus;
+use App\Filament\Resources\CatalogChanges\Pages\ListCatalogChanges;
+use App\Filament\Resources\CatalogSourceItems\Pages\ListCatalogSourceItems;
+use App\Filament\Resources\Products\Pages\ListProducts;
+use App\Models\CatalogChange;
+use App\Models\CatalogSource;
+use App\Models\CatalogSourceCategory;
+use App\Models\CatalogSourceItem;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\SupplierOffer;
+use App\Models\User;
+use App\Support\Spreadsheet;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Queue;
+use Livewire\Livewire;
+
+beforeEach(fn () => Queue::fake());
+
+function external(string $id, int $cost, string $category = 'JUGUETERIA', bool $visible = true): ExternalProduct
+{
+    return new ExternalProduct($id, "PRODUCTO {$id}", $category, $cost, null, [], $visible);
+}
+
+function sourceImporting(string $category = 'JUGUETERIA'): CatalogSource
+{
+    $source = CatalogSource::factory()->create();
+    (new CatalogSourceCategory(['external_name' => $category]))->forceFill(['catalog_source_id' => $source->id, 'import_enabled' => true])->save();
+
+    return $source;
+}
+
+it('anota cada novedad producto por producto y guarda lo que publica el proveedor', function () {
+    $user = actingAsRole('purchasing');
+    $source = sourceImporting();
+    $sync = app(CatalogSynchronizer::class);
+
+    $sync->sync($source, [external('A', 10_000), external('B', 20_000), external('C', 30_000), external('Z', 5_000, 'HOGAR')], user: $user);
+
+    // Primera lectura: crea los elegidos; lo de categorías no elegidas no se anuncia como nuevo.
+    expect(CatalogChange::query()->where('type', CatalogChangeType::Created)->count())->toBe(3)
+        ->and(CatalogChange::query()->where('type', CatalogChangeType::Discovered)->count())->toBe(0)
+        ->and(CatalogSourceItem::query()->count())->toBe(4)
+        ->and(CatalogSourceItem::query()->where('external_id', 'Z')->value('supplier_offer_id'))->toBeNull();
+
+    // Segunda: A sube, B baja, C se agota (no llega), aparece Y en otra categoría.
+    $result = $sync->sync($source, [external('A', 12_500), external('B', 18_000), external('Z', 5_000, 'HOGAR'), external('Y', 7_000, 'HOGAR')]);
+
+    $up = CatalogChange::query()->where('type', CatalogChangeType::CostUp)->sole();
+
+    expect($up->old_cost)->toBe(10_000)
+        ->and($up->new_cost)->toBe(12_500)
+        ->and($up->costChangePercent())->toBe('25.0')
+        ->and($up->product_id)->not->toBeNull()
+        ->and(CatalogChange::query()->where('type', CatalogChangeType::CostDown)->sole()->external_id)->toBe('B')
+        ->and(CatalogChange::query()->where('type', CatalogChangeType::OutOfStock)->sole()->external_id)->toBe('C')
+        ->and(CatalogChange::query()->where('type', CatalogChangeType::Discovered)->sole()->external_id)->toBe('Y')
+        ->and($result->runId)->not->toBeNull()
+        ->and($result->noveltyCount())->toBe(4)
+        ->and(CatalogSourceItem::query()->where('external_id', 'C')->value('is_visible'))->toBeFalse();
+
+    // Tercera: C vuelve.
+    $sync->sync($source, [external('A', 12_500), external('B', 18_000), external('C', 30_000), external('Z', 5_000, 'HOGAR'), external('Y', 7_000, 'HOGAR')]);
+
+    expect(CatalogChange::query()->where('type', CatalogChangeType::BackInStock)->sole()->external_id)->toBe('C')
+        ->and(SupplierOffer::query()->where('supplier_reference', 'C')->value('availability_status'))->toBe(AvailabilityStatus::ReportedAvailable);
+});
+
+it('importa a mano productos sueltos del proveedor en la categoría elegida, sin duplicar', function () {
+    $user = actingAsRole('purchasing');
+    $home = Category::factory()->create(['name' => 'Hogar', 'slug' => 'hogar']);
+    $item = CatalogSourceItem::factory()->create(['name' => 'LAMPARA LED DE MESA', 'unit_cost' => 15_000]);
+
+    $created = app(ImportCatalogItems::class)->handle([$item], $home, $user);
+    $again = app(ImportCatalogItems::class)->handle([$item->fresh()], $home, $user);
+
+    $product = Product::query()->sole();
+
+    expect($created)->toBe(1)
+        ->and($again)->toBe(0)
+        ->and($product->status)->toBe(ProductStatus::Imported)
+        ->and($product->category_id)->toBe($home->id)
+        ->and($product->defaultVariant->offers()->sole()->cost)->toBe(15_000)
+        ->and($item->fresh()->supplier_offer_id)->not->toBeNull();
+});
+
+it('no deja importar productos de proveedores sin permiso', function () {
+    $user = actingAsRole('marketing');
+    $item = CatalogSourceItem::factory()->create();
+
+    app(ImportCatalogItems::class)->handle([$item], null, $user);
+})->throws(CatalogSyncException::class);
+
+it('actualiza productos desde Excel y reporta cada fila con problema', function () {
+    $user = actingAsRole('admin');
+    $toys = Category::factory()->create(['name' => 'Juguetes', 'slug' => 'juguetes']);
+    $variant = sellableVariant(119_000);
+    $product = $variant->product;
+
+    $report = app(BulkUpdateProducts::class)->fromRows([
+        ['codigo' => $product->code, 'nombre' => 'Nombre nuevo', 'categoria' => 'juguetes', 'precio' => '$ 129.900', 'destacado' => 'Sí'],
+        ['codigo' => 'PRD-99999', 'precio' => '1000'],
+        ['codigo' => $product->code, 'categoria' => 'No existe'],
+        ['codigo' => ''],
+    ], $user);
+
+    $product->refresh();
+
+    expect($report['updated'])->toBe(1)
+        ->and($report['errors'])->toHaveCount(3)
+        ->and($report['errors'][0])->toContain('PRD-99999')
+        ->and($product->name)->toBe('Nombre nuevo')
+        ->and($product->category_id)->toBe($toys->id)
+        ->and($product->is_featured)->toBeTrue()
+        ->and($product->defaultVariant->price)->toBe(129_900)
+        ->and($variant->priceChanges()->count())->toBe(1);
+});
+
+it('lee de vuelta lo que exporta (xlsx) con encabezados sin tildes', function () {
+    $path = tempnam(sys_get_temp_dir(), 'icz').'.xlsx';
+    $response = Spreadsheet::download('prueba', ['Código', 'Precio'], [['PRD-00001', 1000]]);
+
+    ob_start();
+    $response->sendContent();
+    file_put_contents($path, ob_get_clean());
+
+    expect(Spreadsheet::read($path, 'xlsx'))->toBe([['codigo' => 'PRD-00001', 'precio' => '1000']]);
+
+    @unlink($path);
+});
+
+it('el panel muestra las novedades con pestañas y las marca como revisadas en lote', function () {
+    actingAsRole('purchasing');
+    Filament::setCurrentPanel('admin');
+    $changes = CatalogChange::factory()->count(3)->create();
+
+    Livewire::test(ListCatalogChanges::class)
+        ->assertCanSeeTableRecords($changes)
+        ->callTableBulkAction('markReviewed', $changes)
+        ->assertNotified();
+
+    expect(CatalogChange::query()->whereNull('reviewed_at')->count())->toBe(0);
+
+    Livewire::test(ListCatalogChanges::class)->assertCanNotSeeTableRecords($changes);
+});
+
+it('el módulo abre de entrada en «Sin categoría» con su conteo y la categoría se elige en la fila', function () {
+    actingAsRole('purchasing');
+    Filament::setCurrentPanel('admin');
+    $toys = Category::factory()->create(['name' => 'Juguetes', 'slug' => 'juguetes']);
+    $items = CatalogSourceItem::factory()->count(2)->create(['external_category' => 'JUGUETERIA']);
+
+    Livewire::test(ListCatalogSourceItems::class)
+        ->assertSet('activeTab', 'without_category')
+        ->assertSeeHtml('icz-card-count')
+        ->assertCanSeeTableRecords($items)
+        ->call('updateTableColumnState', 'icomez_category', (string) $items[0]->getKey(), $toys->id)
+        ->assertNotified();
+
+    expect(Product::query()->sole()->category_id)->toBe($toys->id)
+        ->and($items[0]->fresh()->supplier_offer_id)->not->toBeNull();
+});
+
+it('asigna categoría en lote, importa y recuerda la categoría del proveedor para lo nuevo', function () {
+    actingAsRole('purchasing');
+    Filament::setCurrentPanel('admin');
+    $toys = Category::factory()->create(['name' => 'Juguetes', 'slug' => 'juguetes']);
+    $items = CatalogSourceItem::factory()->count(2)->create(['external_category' => 'JUGUETERIA']);
+    $source = $items[0]->source;
+    $items[1]->forceFill(['catalog_source_id' => $source->id])->save();
+
+    Livewire::test(ListCatalogSourceItems::class)
+        ->callTableBulkAction('categorize', $items, data: ['category_id' => $toys->id, 'remember' => true])
+        ->assertNotified();
+
+    $mapping = CatalogSourceCategory::query()->where('catalog_source_id', $source->id)->where('external_name', 'JUGUETERIA')->sole();
+
+    expect(Product::query()->where('category_id', $toys->id)->count())->toBe(2)
+        ->and($mapping->category_id)->toBe($toys->id)
+        ->and($mapping->import_enabled)->toBeTrue()
+        ->and(CatalogSourceItem::query()->withoutCategory()->count())->toBe(0);
+
+    // Lo nuevo de esa categoría del proveedor llega solo a Juguetes.
+    app(CatalogSynchronizer::class)->sync($source->fresh(), [external('NUEVO-1', 9_000)], isComplete: false);
+
+    expect(Product::query()->where('category_id', $toys->id)->count())->toBe(3);
+});
+
+it('cambia la categoría de varios productos y los muestra en «Sin categoría»', function () {
+    actingAsRole('admin');
+    Filament::setCurrentPanel('admin');
+    $category = Category::factory()->create();
+    $products = Product::factory()->count(2)->create(['category_id' => null]);
+
+    Livewire::test(ListProducts::class)
+        ->set('activeTab', 'without_category')
+        ->assertCanSeeTableRecords($products)
+        ->callTableBulkAction('changeCategory', $products, data: ['category_id' => $category->id])
+        ->assertNotified();
+
+    expect(Product::query()->whereNull('category_id')->count())->toBe(0);
+});
+
+it('abre las páginas nuevas del catálogo y las oculta a quien no gestiona la sincronización', function () {
+    $user = actingAsRole('purchasing');
+    $user->saveAppAuthenticationSecret(app(AppAuthentication::class)->generateSecret());
+    $user->save();
+    CatalogChange::factory()->create();
+
+    $this->get('/admin/novedades-catalogo')->assertOk()->assertSee('Sin revisar');
+    $this->get('/admin/novedades-catalogo?tab=all')->assertOk();
+    $this->get('/admin/sincronizacion')->assertOk()->assertSee('Sin categoría');
+
+    $marketing = User::factory()->create(['organization_id' => $user->organization_id]);
+    $marketing->assignRole('marketing');
+    $marketing->saveAppAuthenticationSecret(app(AppAuthentication::class)->generateSecret());
+    $marketing->save();
+
+    $this->actingAs($marketing)->get('/admin/novedades-catalogo')->assertForbidden();
+});

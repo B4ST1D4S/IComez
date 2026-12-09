@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Providers;
+
+use App\Domain\Engagement\ProductReactions;
+use App\Models\User;
+use App\Support\CurrentOrganization;
+use App\Support\Permissions;
+use App\Support\ShopperKey;
+use Filament\Tables\Table;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // Una instancia por petición/trabajo (seguro con Octane y colas).
+        $this->app->scoped(CurrentOrganization::class);
+    }
+
+    public function boot(): void
+    {
+        // El superadministrador tiene todos los permisos.
+        Gate::before(fn ($user) => $user->hasRole(Permissions::SUPER_ADMIN) ? true : null);
+
+        // En desarrollo, detectar errores comunes (atributos inexistentes, asignación masiva ignorada).
+        // Las cargas perezosas (posibles N+1) se registran en el log en lugar de romper la página.
+        Model::shouldBeStrict(! $this->app->isProduction());
+        Model::handleLazyLoadingViolationUsing(function (Model $model, string $relation): void {
+            logger()->warning('Carga perezosa detectada', ['model' => $model::class, 'relation' => $relation]);
+        });
+
+        // Al iniciar sesión, los «me gusta» y guardados hechos en el dispositivo pasan a la cuenta (ADR-020).
+        Event::listen(Login::class, function (Login $event): void {
+            $token = ShopperKey::existingDeviceToken();
+
+            if ($token !== null && $event->user instanceof User) {
+                app(ProductReactions::class)->mergeDeviceIntoUser($token, $event->user);
+            }
+        });
+
+        // Tablas del panel: hasta 300 registros por página para revisar catálogos grandes.
+        Table::configureUsing(fn (Table $table) => $table->paginationPageOptions([10, 25, 50, 100, 200, 300]));
+
+        Password::defaults(fn () => $this->app->isProduction()
+            ? Password::min(12)->mixedCase()->numbers()->uncompromised()
+            : Password::min(8));
+
+        if ($this->app->isProduction()) {
+            URL::forceHttps();
+        }
+    }
+}

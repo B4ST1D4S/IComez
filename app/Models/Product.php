@@ -1,0 +1,244 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ProductStatus;
+use App\Models\Concerns\Auditable;
+use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HasVisibleCode;
+use Database\Factories\ProductFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Producto maestro (glosario). Código PROD-000001. El estado solo cambia mediante
+ * App\Domain\Catalog\Actions\ChangeProductStatus, que valida transiciones y reglas.
+ *
+ * @property int $id
+ * @property int $organization_id
+ * @property string $code
+ * @property string $name
+ * @property string $slug
+ * @property ?int $category_id
+ * @property ?int $brand_id
+ * @property ProductStatus $status
+ * @property ?string $margin_percent
+ * @property ?string $tax_rate
+ * @property ?int $margin_amount
+ * @property ?int $shipping_included
+ * @property ?int $extra_cost
+ * @property ?string $short_description
+ * @property ?string $video_path
+ * @property ?string $description
+ * @property ?string $seo_title
+ * @property ?string $seo_description
+ * @property bool $is_featured
+ * @property ?array<int, array{label: string, value: string}> $specifications
+ * @property ?Carbon $published_at
+ * @property ?Carbon $auto_paused_at Agotado automático por el proveedor (ADR-018)
+ * @property-read Organization $organization
+ * @property-read ?Category $category
+ * @property-read ?Brand $brand
+ * @property-read ?ProductVariant $defaultVariant
+ * @property-read Collection<int, ProductVariant> $variants
+ * @property-read Collection<int, ProductImage> $images
+ */
+#[Fillable([
+    'name', 'slug', 'brand_id', 'category_id', 'short_description', 'description',
+    'specifications', 'video_path', 'margin_percent', 'margin_amount', 'tax_rate', 'shipping_included', 'extra_cost', 'is_featured', 'seo_title', 'seo_description',
+])]
+class Product extends Model
+{
+    /** @use HasFactory<ProductFactory> */
+    use Auditable, BelongsToOrganization, HasFactory, HasVisibleCode, SoftDeletes;
+
+    public static function codePrefix(): string
+    {
+        return 'PROD';
+    }
+
+    public static function codeDigits(): int
+    {
+        return 6;
+    }
+
+    /**
+     * Valores por defecto en memoria (iguales a los de la base de datos).
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['status' => 'pending_review', 'is_featured' => false, 'auto_paused_at' => null];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => ProductStatus::class,
+            'specifications' => 'array',
+            'margin_percent' => 'decimal:4',
+            'tax_rate' => 'decimal:2',
+            'margin_amount' => 'integer',
+            'shipping_included' => 'integer',
+            'extra_cost' => 'integer',
+            'is_featured' => 'boolean',
+            'published_at' => 'datetime',
+            'auto_paused_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<Category, $this> */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    /** @return BelongsTo<Brand, $this> */
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
+    }
+
+    /** @return HasMany<ProductVariant, $this> */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** @return HasOne<ProductVariant, $this> */
+    public function defaultVariant(): HasOne
+    {
+        return $this->hasOne(ProductVariant::class)->where('is_default', true);
+    }
+
+    /** @return HasMany<ProductImage, $this> */
+    public function images(): HasMany
+    {
+        return $this->hasMany(ProductImage::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** @return HasManyThrough<SupplierOffer, ProductVariant, $this> */
+    public function offers(): HasManyThrough
+    {
+        return $this->hasManyThrough(SupplierOffer::class, ProductVariant::class);
+    }
+
+    /** @param Builder<Product> $query */
+    public function scopeVisibleInStore(Builder $query): void
+    {
+        $query->whereIn('status', [ProductStatus::Published->value, ProductStatus::OutOfStock->value]);
+    }
+
+    /** Margen propio o heredado de la categoría. Null = sin definir (no se puede publicar). */
+    public function resolvedMarginPercent(): ?string
+    {
+        return $this->margin_percent !== null ? (string) $this->margin_percent : $this->category?->resolvedMarginPercent();
+    }
+
+    /** Hay una ganancia definida: pesos fijos del producto o margen % propio o de su categoría. */
+    public function hasMarginDefined(): bool
+    {
+        return $this->margin_amount !== null || $this->resolvedMarginPercent() !== null;
+    }
+
+    /** Gastos por unidad propios del producto que se suman al precio (envío incluido + otros). */
+    public function extraUnitCosts(): int
+    {
+        return (int) $this->shipping_included + (int) $this->extra_cost;
+    }
+
+    /** Tarifa de IVA de venta propia o heredada. */
+    public function resolvedTaxRate(): ?string
+    {
+        return $this->tax_rate !== null ? (string) $this->tax_rate : $this->category?->resolvedTaxRate();
+    }
+
+    /**
+     * Abreviatura del proveedor actual (VTC_01): el de la oferta vigente de la primera variante
+     * vendible. Solo la abreviatura, nunca costos. Null si el producto no tiene proveedor.
+     */
+    public function supplierShortCode(): ?string
+    {
+        $variant = $this->storeVariants()->firstWhere('is_default', true) ?? $this->storeVariants()->first();
+
+        return $variant?->costOffer()?->supplier?->short_code;
+    }
+
+    /** URL del video corto del producto (ADR-020), si tiene. */
+    public function videoUrl(): ?string
+    {
+        return $this->video_path ? Storage::disk(config('filesystems.catalog_disk', 'public'))->url($this->video_path) : null;
+    }
+
+    public function primaryImage(): ?ProductImage
+    {
+        return $this->images->first();
+    }
+
+    /**
+     * Variantes que se pueden mostrar en la tienda (activas y con precio).
+     *
+     * @return Collection<int, ProductVariant>
+     */
+    public function storeVariants(): Collection
+    {
+        return $this->variants->filter(fn (ProductVariant $variant) => $variant->is_active && $variant->price !== null)->values();
+    }
+
+    /** Precio «desde» para tarjetas: el menor entre las variantes vendibles (o todas si ninguna lo es). */
+    public function storePrice(): ?int
+    {
+        $variants = $this->storeVariants();
+        $sellable = $variants->filter(fn (ProductVariant $variant) => $variant->isSellable());
+
+        return ($sellable->isNotEmpty() ? $sellable : $variants)->min('price');
+    }
+
+    /** Precio «antes» de la variante más barata, si tiene promoción. */
+    public function storeCompareAtPrice(): ?int
+    {
+        $cheapest = $this->storeVariants()->sortBy('price')->first();
+
+        return $cheapest?->compare_at_price !== null && $cheapest->compare_at_price > (int) $cheapest->price ? $cheapest->compare_at_price : null;
+    }
+
+    public function isAvailableInStore(): bool
+    {
+        return $this->status === ProductStatus::Published && $this->storeVariants()->contains(fn (ProductVariant $variant) => $variant->isSellable());
+    }
+
+    /** Hay stock propio para entrega inmediata en alguna variante. */
+    public function hasImmediateStock(): bool
+    {
+        return $this->storeVariants()->contains(fn (ProductVariant $variant) => $variant->availableOwnStock() > 0);
+    }
+
+    /**
+     * Foto para el panel: la propia; si aún no se descarga, la del catálogo del proveedor.
+     */
+    public function thumbnailUrl(): ?string
+    {
+        $own = $this->primaryImage()?->url();
+
+        if ($own !== null) {
+            return $own;
+        }
+
+        $offerIds = $this->defaultVariant?->offers->pluck('id') ?? collect();
+
+        return $offerIds->isEmpty() ? null : CatalogSourceItem::query()->whereIn('supplier_offer_id', $offerIds)->first()?->firstImageUrl();
+    }
+
+    public function storeUrl(): string
+    {
+        return route('store.product', $this->slug);
+    }
+}

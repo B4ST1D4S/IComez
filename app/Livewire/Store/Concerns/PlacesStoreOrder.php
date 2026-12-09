@@ -1,0 +1,248 @@
+<?php
+
+namespace App\Livewire\Store\Concerns;
+
+use App\Domain\Orders\Actions\PlaceOrder;
+use App\Domain\Orders\CheckoutData;
+use App\Domain\Orders\OrderRuleException;
+use App\Domain\Sales\BuyerProfile;
+use App\Domain\Sales\Cart;
+use App\Domain\Sales\CartLine;
+use App\Domain\Sellers\SellerReferrals;
+use App\Enums\PaymentMethod;
+use App\Models\Order;
+use App\Models\ShippingZone;
+use App\Models\User;
+use App\Support\PaymentOptions;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
+
+/**
+ * Datos y reglas para crear un pedido desde la tienda. Lo comparten la barra de
+ * «pedido vivo» y la página de checkout (ADR-007 y ADR-013): mismos campos,
+ * mismas validaciones, mismo límite contra abuso y datos recordados.
+ */
+trait PlacesStoreOrder
+{
+    public string $name = '';
+
+    public string $phone = '';
+
+    public string $email = '';
+
+    public ?int $zoneId = null;
+
+    public string $address = '';
+
+    public string $neighborhood = '';
+
+    public string $addressDetails = '';
+
+    public string $notes = '';
+
+    public string $paymentMethod = 'bank_transfer';
+
+    public bool $acceptsPolicy = false;
+
+    /** Guardar los datos en este dispositivo para el próximo pedido. */
+    public bool $rememberMe = true;
+
+    /** Campo trampa: los humanos no lo ven; si llega lleno es un bot. */
+    public string $website = '';
+
+    /** Máximo de pedidos por IP en la ventana de tiempo (protección contra abuso). */
+    protected int $maxOrderAttempts = 5;
+
+    protected int $orderAttemptsDecaySeconds = 600;
+
+    /** Precarga los datos de la cuenta o los recordados en el dispositivo. */
+    public function mountPlacesStoreOrder(): void
+    {
+        $profile = app(BuyerProfile::class);
+        $remembered = $profile->data();
+
+        $this->name = (string) ($remembered['name'] ?? '');
+        $this->phone = isset($remembered['phone']) ? substr((string) $remembered['phone'], 2) : '';
+        $this->email = (string) ($remembered['email'] ?? '');
+        $this->address = (string) ($remembered['address'] ?? '');
+        $this->neighborhood = (string) ($remembered['neighborhood'] ?? '');
+        $this->addressDetails = (string) ($remembered['addressDetails'] ?? '');
+        $this->acceptsPolicy = ($remembered['consentVersion'] ?? null) === config('icomez.privacy_policy_version');
+
+        // Solo los medios que el administrador dejó activos (Configuración comercial).
+        $activeMethods = array_map(fn (PaymentMethod $method) => $method->value, app(PaymentOptions::class)->activeMethods());
+
+        if (in_array($remembered['paymentMethod'] ?? null, $activeMethods, true)) {
+            $this->paymentMethod = (string) $remembered['paymentMethod'];
+        } elseif (! in_array($this->paymentMethod, $activeMethods, true) && $activeMethods !== []) {
+            $this->paymentMethod = $activeMethods[0];
+        }
+
+        $account = $this->customerAccount();
+
+        if ($account !== null) {
+            $this->name = $this->name !== '' ? $this->name : $account->name;
+            $this->email = $this->email !== '' ? $this->email : $account->email;
+            $this->phone = $this->phone !== '' ? $this->phone : ($account->phone !== null ? substr($account->phone, 2) : '');
+        }
+
+        $this->zoneId = $this->zones()->firstWhere('id', $profile->zoneId())->id
+            ?? ($this->zones()->count() === 1 ? $this->zones()->first()?->id : null);
+    }
+
+    /** @return list<CartLine> */
+    #[Computed]
+    public function lines(): array
+    {
+        return app(Cart::class)->lines();
+    }
+
+    /** @return Collection<int, ShippingZone> */
+    #[Computed]
+    public function zones(): Collection
+    {
+        return ShippingZone::query()->active()->orderBy('sort_order')->orderBy('name')->get();
+    }
+
+    #[Computed]
+    public function zone(): ?ShippingZone
+    {
+        return $this->zones()->firstWhere('id', $this->zoneId);
+    }
+
+    #[Computed]
+    public function subtotal(): int
+    {
+        return Cart::subtotal($this->lines());
+    }
+
+    #[Computed]
+    public function shippingFee(): ?int
+    {
+        return $this->zone()?->feeFor($this->subtotal());
+    }
+
+    /** Hay datos completos guardados: se muestra el resumen en lugar del formulario. */
+    #[Computed]
+    public function hasSavedDetails(): bool
+    {
+        return $this->name !== '' && CheckoutData::normalizePhone($this->phone) !== null && $this->address !== '' && $this->zone() !== null;
+    }
+
+    public function updatedZoneId(): void
+    {
+        if ($this->zoneId !== null && $this->zones()->contains('id', $this->zoneId)) {
+            app(BuyerProfile::class)->setZone($this->zoneId);
+            $this->dispatch('delivery-updated');
+        }
+
+        if ($this->paymentMethod === PaymentMethod::CashOnDelivery->value && $this->zone()?->allows_cash_on_delivery === false) {
+            $this->paymentMethod = PaymentMethod::BankTransfer->value;
+        }
+    }
+
+    /**
+     * Valida y crea el pedido con el contenido del carrito. Devuelve null si hubo
+     * errores (quedan en la bolsa de errores del componente).
+     */
+    protected function submitStoreOrder(): ?Order
+    {
+        $key = 'checkout:'.request()->ip();
+
+        if (RateLimiter::tooManyAttempts($key, $this->maxOrderAttempts)) {
+            $this->addError('order', 'Hiciste varios pedidos seguidos. Espera unos minutos o escríbenos por WhatsApp.');
+
+            return null;
+        }
+
+        $this->name = trim($this->name);
+        $this->email = trim($this->email);
+
+        $this->validate([
+            'name' => ['required', 'string', 'min:3', 'max:120'],
+            'phone' => ['required', 'string', 'max:20', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (CheckoutData::normalizePhone((string) $value) === null) {
+                    $fail('Escribe un celular colombiano válido de 10 dígitos (ej. 300 123 4567).');
+                }
+            }],
+            'email' => ['nullable', 'email:rfc', 'max:160'],
+            'zoneId' => ['required', 'integer', Rule::in($this->zones()->modelKeys())],
+            'address' => ['required', 'string', 'min:5', 'max:200'],
+            'neighborhood' => ['nullable', 'string', 'max:100'],
+            'addressDetails' => ['nullable', 'string', 'max:150'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'paymentMethod' => ['required', Rule::in(array_map(fn (PaymentMethod $method) => $method->value, app(PaymentOptions::class)->activeMethods()))],
+            'acceptsPolicy' => ['accepted'],
+            'rememberMe' => ['boolean'],
+            'website' => ['max:0'],
+        ], [
+            'name.required' => 'Escribe tu nombre.',
+            'name.min' => 'Escribe tu nombre completo.',
+            'phone.required' => 'Escribe tu celular: por ahí te confirmamos el pedido.',
+            'email.email' => 'Revisa el correo electrónico.',
+            'zoneId.required' => 'Elige dónde te entregamos.',
+            'zoneId.in' => 'Elige una zona de la lista.',
+            'address.required' => 'Escribe la dirección de entrega.',
+            'address.min' => 'La dirección parece incompleta.',
+            'paymentMethod.*' => 'Elige cómo quieres pagar.',
+            'acceptsPolicy.accepted' => 'Necesitamos tu autorización para procesar el pedido.',
+            'website.max' => 'No pudimos procesar el pedido.',
+        ]);
+
+        RateLimiter::hit($key, $this->orderAttemptsDecaySeconds);
+        $cart = app(Cart::class);
+        $phone = (string) CheckoutData::normalizePhone($this->phone);
+
+        try {
+            $order = app(PlaceOrder::class)->handle($cart->items(), new CheckoutData(
+                name: $this->name,
+                phone: $phone,
+                email: $this->email !== '' ? mb_strtolower($this->email) : null,
+                shippingZoneId: (int) $this->zoneId,
+                address: trim($this->address),
+                neighborhood: trim($this->neighborhood) ?: null,
+                addressDetails: trim($this->addressDetails) ?: null,
+                notes: trim($this->notes) ?: null,
+                paymentMethod: PaymentMethod::from($this->paymentMethod),
+                acceptsDataPolicy: $this->acceptsPolicy,
+                ipAddress: request()->ip(),
+                userAgent: request()->userAgent(),
+                userId: $this->customerAccount()?->id,
+                sellerId: app(SellerReferrals::class)->sellerFor(request())?->id,
+            ));
+        } catch (OrderRuleException $exception) {
+            $this->addError('order', $exception->getMessage());
+            unset($this->lines);
+
+            return null;
+        }
+
+        $profile = app(BuyerProfile::class);
+        $profile->remember([
+            'name' => $this->name,
+            'phone' => $phone,
+            'email' => $this->email !== '' ? mb_strtolower($this->email) : null,
+            'zoneId' => (int) $this->zoneId,
+            'address' => trim($this->address),
+            'neighborhood' => trim($this->neighborhood) ?: null,
+            'addressDetails' => trim($this->addressDetails) ?: null,
+            'paymentMethod' => $this->paymentMethod,
+            'consentVersion' => (string) config('icomez.privacy_policy_version'),
+        ], $this->rememberMe);
+        $profile->setOpenOrder($order->tracking_token);
+        $profile->rememberOrder($order->tracking_token);
+        $cart->clear();
+
+        return $order;
+    }
+
+    /** Usuario con cuenta de cliente (no personal ni otros portales). */
+    protected function customerAccount(): ?User
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->portal() === 'customer' ? $user : null;
+    }
+}

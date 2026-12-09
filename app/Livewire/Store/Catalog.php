@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Livewire\Store;
+
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\Product;
+use App\Support\Storefront;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+/**
+ * Catálogo con búsqueda, filtros y orden. Los filtros viven en la URL para poder
+ * compartir y volver atrás. Sirve /tienda y /categoria/{slug}.
+ */
+#[Layout('layouts::store')]
+class Catalog extends Component
+{
+    use WithPagination;
+
+    public const SORTS = [
+        'relevancia' => 'Destacados',
+        'nuevos' => 'Más nuevos',
+        'menor-precio' => 'Menor precio',
+        'mayor-precio' => 'Mayor precio',
+    ];
+
+    #[Locked]
+    public ?string $categorySlug = null;
+
+    #[Url(as: 'q', except: '')]
+    public string $search = '';
+
+    #[Url(as: 'marca', except: '')]
+    public string $brand = '';
+
+    #[Url(as: 'orden', except: 'relevancia')]
+    public string $sort = 'relevancia';
+
+    #[Url(as: 'min', except: null)]
+    public ?int $minPrice = null;
+
+    #[Url(as: 'max', except: null)]
+    public ?int $maxPrice = null;
+
+    #[Url(as: 'disponibles', except: false)]
+    public bool $onlyAvailable = false;
+
+    public function mount(?string $slug = null): void
+    {
+        $this->categorySlug = $slug;
+
+        if ($slug !== null && $this->category() === null) {
+            abort(404);
+        }
+
+        if (! array_key_exists($this->sort, self::SORTS)) {
+            $this->sort = 'relevancia';
+        }
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'brand', 'sort', 'minPrice', 'maxPrice', 'onlyAvailable'], true)) {
+            $this->resetPage();
+        }
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset(['search', 'brand', 'minPrice', 'maxPrice', 'onlyAvailable']);
+        $this->sort = 'relevancia';
+        $this->resetPage();
+    }
+
+    #[Computed]
+    public function category(): ?Category
+    {
+        return $this->categorySlug === null ? null : Category::query()->active()->where('slug', $this->categorySlug)
+            ->with(['parent', 'children' => fn ($query) => $query->where('is_active', true)])
+            ->first();
+    }
+
+    /** @return Collection<int, Brand> */
+    #[Computed]
+    public function brands(): Collection
+    {
+        return Brand::query()
+            ->whereIn('id', $this->baseQuery()->select('brand_id')->whereNotNull('brand_id'))
+            ->orderBy('name')
+            ->get();
+    }
+
+    /** @return LengthAwarePaginator<int, Product> */
+    #[Computed]
+    public function products(): LengthAwarePaginator
+    {
+        $query = $this->baseQuery();
+        $search = trim($this->search);
+
+        if ($search !== '') {
+            $terms = preg_split('/\s+/', mb_substr($search, 0, 80)) ?: [];
+
+            foreach ($terms as $term) {
+                $like = '%'.addcslashes($term, '%_\\').'%';
+                $query->where(fn (Builder $q) => $q
+                    ->where('name', 'ilike', $like)
+                    ->orWhere('code', 'ilike', $like)
+                    ->orWhere('short_description', 'ilike', $like)
+                    ->orWhereHas('brand', fn (Builder $b) => $b->where('name', 'ilike', $like))
+                    ->orWhereHas('variants', fn (Builder $v) => $v->where('sku', 'ilike', $like)));
+            }
+        }
+
+        if ($this->brand !== '') {
+            $query->whereHas('brand', fn (Builder $q) => $q->where('slug', $this->brand));
+        }
+
+        $priceSubquery = DB::raw('(select min(pv.price) from product_variants pv where pv.product_id = products.id and pv.is_active and pv.price is not null)');
+
+        if ($this->minPrice !== null) {
+            $query->where($priceSubquery, '>=', max(0, $this->minPrice));
+        }
+
+        if ($this->maxPrice !== null) {
+            $query->where($priceSubquery, '<=', max(0, $this->maxPrice));
+        }
+
+        if ($this->onlyAvailable) {
+            $query->where('status', 'published');
+        }
+
+        match ($this->sort) {
+            'nuevos' => $query->latest('published_at'),
+            'menor-precio' => $query->orderBy($priceSubquery),
+            'mayor-precio' => $query->orderByDesc($priceSubquery),
+            default => $query->orderByDesc('is_featured')->latest('published_at'),
+        };
+
+        return $query->orderBy('id')->paginate(24);
+    }
+
+    public function render(): View
+    {
+        $category = $this->category();
+
+        if ($category !== null) {
+            $title = $category->seo_title ?: $category->name;
+            $description = $category->seo_description ?: $category->description;
+        } else {
+            $title = $this->search !== '' ? "Resultados para «{$this->search}»" : 'Tienda';
+            $description = null;
+        }
+
+        return view('livewire.store.catalog')
+            ->title($title)
+            ->layoutData(['title' => $title, 'description' => $description]);
+    }
+
+    /** @return Builder<Product> */
+    private function baseQuery(): Builder
+    {
+        $query = app(Storefront::class)->productQuery();
+        $category = $this->category();
+
+        if ($category !== null) {
+            $query->whereIn('category_id', app(Storefront::class)->categoryTreeIds($category));
+        }
+
+        return $query;
+    }
+}

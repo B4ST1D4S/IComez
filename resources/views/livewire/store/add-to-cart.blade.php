@@ -1,0 +1,72 @@
+<div class="mt-5 sm:mt-8">
+    @php($selected = $this->selected)
+    @php($sellable = $selected?->isSellable() ?? false)
+
+    <div class="flex items-end gap-3">
+        <p class="font-display text-3xl font-semibold sm:text-4xl tracking-tight text-ink-950">{{ \App\Support\Money::format($selected?->price) }}</p>
+        @if ($selected?->compare_at_price && $selected->compare_at_price > $selected->price)
+            <p class="pb-1 text-lg text-ink-400 line-through">{{ \App\Support\Money::format($selected->compare_at_price) }}</p>
+            <span class="mb-1.5 rounded-full bg-ink-900 px-2.5 py-1 text-xs font-semibold text-ink-50">Ahorras {{ \App\Support\Money::format($selected->compare_at_price - $selected->price) }}</span>
+        @endif
+    </div>
+    @php($deliveryZone = $this->deliveryZone)
+    @if ($deliveryZone && $selected?->price)
+        @php($deliveryFee = $deliveryZone->feeFor((int) $selected->price))
+        <p class="mt-1 flex items-center gap-1.5 text-sm text-ink-600">
+            <x-heroicon-o-truck class="size-4 text-volt-600"/>
+            Envío a {{ $deliveryZone->name }}: <strong class="font-semibold">{{ $deliveryFee === 0 ? 'gratis' : \App\Support\Money::format($deliveryFee) }}</strong>{{ $deliveryZone->delivery_estimate ? ' · llega en '.$deliveryZone->delivery_estimate : '' }}
+        </p>
+    @else
+        <p class="mt-1 text-sm text-ink-500">IVA incluido · {{ \App\Models\ShippingZone::query()->active()->exists() ? 'Elige «Entregar en» arriba para ver envío y tiempo de llegada' : 'Entrega en Cali y alrededores' }}</p>
+    @endif
+
+    <div class="mt-4">
+        <x-store.availability :available="$sellable" :immediate="$selected?->availableOwnStock() > 0"/>
+    </div>
+
+    @if ($this->variants->count() > 1)
+        <fieldset class="mt-7">
+            <legend class="text-sm font-semibold text-ink-900">Elige una opción</legend>
+            <div class="mt-3 flex flex-wrap gap-2">
+                @foreach ($this->variants as $variant)
+                    <button type="button" wire:click="selectVariant({{ $variant->id }})" wire:key="variant-{{ $variant->id }}"
+                            @class([
+                                'rounded-xl border px-4 py-2.5 text-sm font-medium transition',
+                                'border-volt-500 bg-volt-50 text-volt-800 ring-4 ring-volt-500/10' => $variant->id === $variantId,
+                                'border-ink-200 bg-surface text-ink-700 hover:border-ink-400' => $variant->id !== $variantId && $variant->isSellable(),
+                                'border-dashed border-ink-200 bg-ink-50 text-ink-400 line-through' => $variant->id !== $variantId && ! $variant->isSellable(),
+                            ])>
+                        {{ $variant->name ?: $variant->sku }}
+                    </button>
+                @endforeach
+            </div>
+        </fieldset>
+    @endif
+
+    @error('variantId')
+        <p class="mt-3 text-sm font-medium text-rose-600">{{ $message }}</p>
+    @enderror
+
+    <div class="mt-6 flex flex-wrap items-stretch gap-3 sm:mt-8">
+        <div class="flex items-center rounded-xl border border-ink-200 bg-surface">
+            <button type="button" wire:click="decrement" class="grid size-12 place-items-center text-ink-600 hover:text-ink-900" aria-label="Quitar uno"><x-heroicon-m-minus class="size-4"/></button>
+            <span class="w-8 text-center font-semibold tabular-nums" aria-live="polite">{{ $quantity }}</span>
+            <button type="button" wire:click="increment" class="grid size-12 place-items-center text-ink-600 hover:text-ink-900" aria-label="Agregar uno"><x-heroicon-m-plus class="size-4"/></button>
+        </div>
+        <button type="button" wire:click="add" wire:loading.attr="disabled" @disabled(! $sellable) class="btn-dark flex-1 py-3.5 text-base">
+            <x-heroicon-m-plus class="size-5" wire:loading.remove wire:target="add"/>
+            <svg wire:loading wire:target="add" class="size-5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".25" stroke-width="3"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            Sumar al pedido
+        </button>
+        <button type="button" wire:click="buyNow" wire:loading.attr="disabled" @disabled(! $sellable) class="btn-primary w-full py-3.5 text-base sm:w-auto sm:flex-1">
+            <x-heroicon-m-bolt class="size-5"/> Lo quiero
+        </button>
+    </div>
+
+    @if ($sellable && $selected?->requiresSupplierConfirmation())
+        <p class="mt-4 flex gap-2 rounded-xl bg-volt-50/60 px-4 py-3 text-sm text-volt-900">
+            <x-heroicon-o-information-circle class="size-5 shrink-0"/>
+            Confirmamos la disponibilidad con nuestro aliado y te escribimos por WhatsApp antes de cobrarte.
+        </p>
+    @endif
+</div>

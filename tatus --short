@@ -1,0 +1,402 @@
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:1: trailing whitespace.
+[32m+[m[32m# ADR-019 — Temas visuales de la tienda (fase 1: estilos globales)[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:2: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:3: trailing whitespace.
+[32m+[m[32m- Estado: Aprobada (2026-12-01).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:4: trailing whitespace.
+[32m+[m[32m- El usuario pidió varios estilos de tienda que cambien **solo la parte gráfica**, sin tocar la funcionalidad, gestionados desde «Inicio de la tienda».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:5: trailing whitespace.
+[32m+[m[32m- Eligió la **fase 1**: 5 estilos globales.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:6: trailing whitespace.
+[32m+[m[32m- Los vendedores **no** cambian estilos por ahora; conservan solo la paleta, como hoy. Los escaparates por vendedor, «tipo Shopify» y también con proveedores, quedan para una fase 2.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:7: trailing whitespace.
+[32m+[m[32m- Antes de empezar se hizo una copia completa en `c:\proyect\respaldos\IComez-2026-12-01-antes-de-temas`, con el código y `base-de-datos.dump`.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:8: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:9: trailing whitespace.
+[32m+[m[32m## Decisión[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:10: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:11: trailing whitespace.
+[32m+[m[32m### 1. Tema y paleta son independientes[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:12: trailing whitespace.
+[32m+[m[32mEl **tema** define la forma. La **paleta** (ADR-015) define los colores. Cualquier tema se combina con cualquier paleta, en claro y en oscuro. Los temas solo usan las variables de la paleta (`--color-ink-*`, `--color-volt-*`, `--color-brand-*`…) y nunca colores propios.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:13: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:14: trailing whitespace.
+[32m+[m[32m| # | Tema | Concepto | Qué cambia |[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:15: trailing whitespace.
+[32m+[m[32m|---|---|---|---|[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:16: trailing whitespace.
+[32m+[m[32m| 01 | **IComez Original** | El diseño de siempre, intacto. | Nada. No agrega atributo ni reglas. |[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:17: trailing whitespace.
+[32m+[m[32m| 02 | **Future Market** | Tecnológico. | Fondo con brillos, cuadrícula en la portada y título en degradado. Bordes de tarjeta en degradado con brillo al pasar. Precio en degradado, íconos de categoría y ficha de compra «de vidrio». |[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:18: trailing whitespace.
+[32m+[m[32m| 03 | **Premium Store** | Editorial y minimalista. | Portada centrada con títulos en letra serif y mucho aire. 3 columnas de tarjetas sin bordes; los botones aparecen al pasar en PC. Categorías en mayúsculas finas y ficha con la compra fija al bajar. |[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:19: trailing whitespace.
+[32m+[m[32m| 04 | **Mega Market** | Gran volumen. | Buscador grande con borde de acento y barra con «Todas las categorías» (menú con íconos). Accesos a Recién llegados, Mejores precios y Destacados. Cuadrícula densa de 5 columnas y filtros fijos en el catálogo. |[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:20: trailing whitespace.
+[32m+[m[32m| 05 | **Neo Commerce** | Comercial y dinámico. | Franja animada de beneficios y portada XL en degradado con título en mayúsculas. Secciones de productos en **carrusel** (se pasan con el dedo). Categorías como bloques de color con ícono y microinteracciones. |[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:21: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:22: trailing whitespace.
+[32m+[m[32m### 2. Cómo está hecho (sin duplicar la tienda)[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:23: trailing whitespace.
+[32m+[m[32m- `App\Enums\StoreTheme`: el catálogo de temas (nombre, número, descripción, uso recomendado y versión).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:24: trailing whitespace.
+[32m+[m[32m- `resources/css/themes.css`, cargado después de `app.css` y sin capa: reglas por `[data-theme="…"]`.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:25: trailing whitespace.
+[32m+[m[32m- **Ganchos `st-*`**: clases sin estilo propio agregadas a las plantillas (encabezado, portada, secciones, tarjeta, catálogo, ficha y pedido vivo). Con el tema Original no hacen nada.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:26: trailing whitespace.
+[32m+[m[32m- `<x-store.theme-extras>`: único bloque de marcado propio de algunos temas (barra de Mega Market y franja de Neo). Solo enlaza a páginas que ya existen.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:27: trailing whitespace.
+[32m+[m[32m- `App\Support\CategoryIcon`: elige un ícono decorativo según el nombre de la categoría.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:28: trailing whitespace.
+[32m+[m[32m- **Nada de esto cambia** consultas, productos, precios, carrito, pedidos, pagos ni entregas. Para agregar un tema nuevo basta un caso en el enum y su bloque en `themes.css`.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:29: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:30: trailing whitespace.
+[32m+[m[32m### 3. Publicación, historial y restauración (`App\Domain\Storefront\StoreThemes`)[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:31: trailing whitespace.
+[32m+[m[32m- **Datos:**[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:32: trailing whitespace.
+[32m+[m[32m  - `organizations.store_theme` guarda el tema publicado.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:33: trailing whitespace.
+[32m+[m[32m  - `store_theme_versions` guarda el historial: tema, versión del diseño, estado (borrador, publicado, anterior o descartado), quién lo creó, quién lo publicó y cuándo, nota y de qué versión se restauró.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:34: trailing whitespace.
+[32m+[m[32m- **Flujo:**[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:35: trailing whitespace.
+[32m+[m[32m  1. Elegir un tema como **borrador**: la tienda no cambia.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:36: trailing whitespace.
+[32m+[m[32m  2. Ver la **vista previa** y compararla con el tema publicado.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:37: trailing whitespace.
+[32m+[m[32m  3. **Publicar**, con confirmación.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:38: trailing whitespace.
+[32m+[m[32m- Publicar es una **transacción**: la versión anterior pasa a «Anterior» y la organización cambia de tema.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:39: trailing whitespace.
+[32m+[m[32m- Se puede **volver a cualquier versión anterior** (queda como versión nueva) o **restaurar el original**. Nunca se borran versiones.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:40: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:41: trailing whitespace.
+[32m+[m[32m### 4. Vista previa[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:42: trailing whitespace.
+[32m+[m[32m- `/vista-previa/tema/{tema}?pagina=inicio|catalogo|producto` guarda el tema **solo en la sesión** de quien la abre. Requiere `themes.preview`.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:43: trailing whitespace.
+[32m+[m[32m- Los clientes y los visitantes siempre ven el tema publicado.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:44: trailing whitespace.
+[32m+[m[32m- En el panel la vista previa se abre en un marco. Tiene botones Inicio, Catálogo y Producto, y vista PC o Celular. Dentro se puede navegar y abrir «Tu pedido».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:45: trailing whitespace.
+[32m+[m[32m- La tienda muestra el aviso «Vista previa: … · Salir». Al cerrar el marco, la vista previa termina.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:46: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:47: trailing whitespace.
+[32m+[m[32m### 5. Permisos (validados en el dominio, no solo ocultando botones)[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:48: trailing whitespace.
+[32m+[m[32m- Permisos: `themes.view`, `themes.select`, `themes.customize`, `themes.preview`, `themes.publish`, `themes.restore`, `themes.manage_global`, `themes.manage_permissions` y `themes.manage_storefront`. Este último queda reservado para la fase 2.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:49: trailing whitespace.
+[32m+[m[32m- **Administrador:** todos.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:50: trailing whitespace.
+[32m+[m[32m- **Marketing:** ver, elegir borrador, ajustar y vista previa. **No publica ni restaura.**[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:51: trailing whitespace.
+[32m+[m[32m- **Vendedor y cliente:** ninguno.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:52: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:53: trailing whitespace.
+[32m+[m[32m### 6. Panel[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:54: trailing whitespace.
+[32m+[m[32m- **Catálogo → Inicio de la tienda.** Arriba está «Estilo de la tienda»:[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:55: trailing whitespace.
+[32m+[m[32m  - Tarjetas de los 5 temas, cada una con miniatura, descripción, estado (Publicado, Borrador o Inactivo), fecha y usuario del último cambio.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:56: trailing whitespace.
+[32m+[m[32m  - Botones: Vista previa, Elegir como borrador, Publicar y Restaurar original.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:57: trailing whitespace.
+[32m+[m[32m  - Aviso del borrador, con «Comparar con el publicado».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:58: trailing whitespace.
+[32m+[m[32m  - Historial con «Volver a esta versión».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:59: trailing whitespace.
+[32m+[m[32m  - Paleta actual, con enlace a «Apariencia de la tienda».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:60: trailing whitespace.
+[32m+[m[32m- Debajo siguen las secciones del inicio, como antes.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:61: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:62: trailing whitespace.
+[32m+[m[32m## Consecuencias[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:63: trailing whitespace.
+[32m+[m[32m- Cada tema adapta el diseño al celular (carruseles, menú y tarjetas), y respeta «reducir movimiento».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:64: trailing whitespace.
+[32m+[m[32m- **Pendiente para la fase 2:** ajustes finos por tema (columnas, encabezado, logo, radios y animaciones, guardados en `store_theme_versions.settings`) y escaparates por vendedor aislados (`themes.manage_storefront`).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:65: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:66: trailing whitespace.
+[32m+[m[32m## Versión 2 (2026-12-02): diseños propios y tema Black Friday[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:67: trailing whitespace.
+[32m+[m[32m- **Por qué:** el usuario vio los estilos muy parecidos, porque solo cambiaban colores y espacios sobre las mismas piezas. Pidió algo más futurista y llamativo, que cambie la forma de las tarjetas y cómo se publican los productos, y un tema de Black Friday.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:68: trailing whitespace.
+[32m+[m[32m- **Cambio de enfoque:** cada tema nuevo tiene su **propia tarjeta de producto** (`resources/views/store/themes/cards/{tema}.blade.php`) y su **propia portada** (`.../heroes/{tema}.blade.php`).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:69: trailing whitespace.
+[32m+[m[32m  - `x-store.product-card` y la sección portada eligen la versión del tema activo. Con Original pintan exactamente lo de siempre.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:70: trailing whitespace.
+[32m+[m[32m  - Los botones de compra son una pieza compartida (`cards/_actions`), idéntica a la original: «Lo quiero» y «+» llaman al mismo `cart-add`.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:71: trailing whitespace.
+[32m+[m[32m- `App\Support\ActiveStoreTheme` calcula el tema una sola vez por petición.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:72: trailing whitespace.
+[32m+[m[32m- **Diseños:**[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:73: trailing whitespace.
+[32m+[m[32m  - **Future Market:** siempre oscuro. Portada 3D con piso de cuadrícula animado, orbe de luz y productos flotando en vidrio. Tarjetas tipo consola con borde de neón que gira, esquinas HUD y barrido de escaneo. «Bento», con el primer producto de cada sección en grande.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:74: trailing whitespace.
+[32m+[m[32m  - **Premium Store:** portada partida con una sola foto protagonista y serif grande. Fotos verticales con la segunda foto al pasar el cursor y botones de texto.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:75: trailing whitespace.
+[32m+[m[32m  - **Mega Market:** banner con accesos (Recién llegados, Mejores precios, Compra segura). Tarjeta con cinta «% OFF», «Antes», «Ahorras $», «Envío a tu zona» y botón «Comprar ya». En el celular, lista horizontal.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:76: trailing whitespace.
+[32m+[m[32m  - **Neo Commerce:** portada con collage de fotos en movimiento, título gigante y franja animada. Tarjetas con la foto a sangre y el nombre, el precio y la compra encima. Carruseles.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:77: trailing whitespace.
+[32m+[m[32m- **06 · Black Friday (nuevo):** siempre oscuro.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:78: trailing whitespace.
+[32m+[m[32m  - Franja amarilla animada y portada «BLACK FRIDAY» gigante.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:79: trailing whitespace.
+[32m+[m[32m  - Ofertas destacadas con sticker de % y tarjetas negras con precio amarillo, «Antes» tachado, «Ahorras $» y «¡LO QUIERO!».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:80: trailing whitespace.
+[32m+[m[32m  - Usa amarillo `#ffe500` y rojo `#ff2e4c` de campaña, solo en ofertas y botones.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:81: trailing whitespace.
+[32m+[m[32m  - **Rediseño v2 «Neón» (2026-12-02, pedido del usuario con referencias de campañas gamer):** violeta profundo (`#07040d`, `#7b2cff`), verde lima neón (`#a6ff1f`) y blanco, para transmitir tecnología e innovación. Reemplaza el amarillo y el rojo.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:82: trailing whitespace.
+[32m+[m[32m    - Tipografía: **Unbounded** para «BLACK», títulos, precios y botones (con relieve 3D en el título) y **Silkscreen** pixelada para «FRIDAY», porcentajes, contador y franja. Se alojan en el propio sitio (Bunny Fonts vía Vite) **sin precarga**: el navegador solo las descarga cuando el estilo Black Friday está activo.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:83: trailing whitespace.
+[32m+[m[32m    - Portada: tubo de neón, piso de cuadrícula en movimiento, panel de vidrio «Hasta -X % OFF», botón lima con ícono, y vitrina con la **oferta estrella** en grande más tres ofertas.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:84: trailing whitespace.
+[32m+[m[32m    - Tarjetas de vidrio violeta; las que tienen descuento real llevan marco neón, etiqueta pixelada «-X % OFF», precio lima y barrido de luz al pasar el cursor.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:85: trailing whitespace.
+[32m+[m[32m    - Diseño propio de IComez: se tomó la paleta y el tono de las referencias, no sus imágenes, personajes ni composición.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:86: trailing whitespace.
+[32m+[m[32m    - Copia previa: `c:\proyectespaldos\IComez-2026-12-02-antes-de-blackfriday-v2`.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:87: trailing whitespace.
+[32m+[m[32m- **Honestidad comercial (Estatuto del Consumidor, publicidad engañosa):**[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:88: trailing whitespace.
+[32m+[m[32m  - «Hasta -X %», los stickers y «Ahorras» salen solo del «precio antes» real de cada variante (`App\Support\StoreDeals`).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:89: trailing whitespace.
+[32m+[m[32m  - La **cuenta regresiva solo aparece si una sección «Promociones» del inicio tiene fecha de fin**, y cuenta hasta esa fecha.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:90: trailing whitespace.
+[32m+[m[32m  - Nunca hay contadores que se reinician ni existencias inventadas.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:91: trailing whitespace.
+[32m+[m[32m  - Un producto sin «precio antes» dice «Disponible», no «oferta».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:92: trailing whitespace.
+[32m+[m[32m- **Referencias de diseño consultadas:**[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:93: trailing whitespace.
+[32m+[m[32m  - Buenas prácticas de páginas de Black Friday: oferta clara, ruta directa a la compra, urgencia «limitada» y real, prioridad al celular.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:94: trailing whitespace.
+[32m+[m[32m  - Tendencias futuristas: vidrio, neón y cuadrícula bento.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:95: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:96: trailing whitespace.
+[32m+[m[32m## Tema 07 · Vitrina Social (2026-12-02)[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:97: trailing whitespace.
+[32m+[m[32m- **Por qué:** el usuario aclaró que el catálogo tipo red social debe ser **un estilo nuevo** que se suma a los anteriores, no solo la página «Descubre».[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:98: trailing whitespace.
+[32m+[m[32m- **Diseño:** nombre y diseño propios (sin copiar marcas). Tiene **modo claro y oscuro**: sigue el modo que elige el cliente. Al principio era solo oscuro; el usuario pidió también el claro.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:99: trailing whitespace.
+[32m+[m[32m  - **Categorías en «cápsulas»** (una sola fila, en todas las páginas del estilo): cuadrados redondeados con un tono propio por categoría; la activa se rellena con su color y lleva una rayita debajo. La primera es «Descubre», oscura, con luz que recorre el borde y un ecualizador animado. Reemplaza la fila de texto y los antiguos círculos con aro de degradado (el usuario pidió quitar la fila duplicada y que no se pareciera a otra red social).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:100: trailing whitespace.
+[32m+[m[32m  - **Portada** con un celular de muestra.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:101: trailing whitespace.
+[32m+[m[32m  - **Tarjetas verticales** con foto a sangre sobre fondo difuminado, «@marca», precio y «Lo quiero» con degradado.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:102: trailing whitespace.
+[32m+[m[32m  - **Barra lateral** con me gusta (y total), guardar y compartir.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:103: trailing whitespace.
+[32m+[m[32m  - **Al tocar la foto** se abre el feed «Descubre» empezando por ese producto (ADR-020).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:104: trailing whitespace.
+[32m+[m[32m  - **Celular:** el catálogo va en una columna con una tarjeta por pantalla, y las secciones del inicio son carruseles.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:105: trailing whitespace.
+[32m+[m[32m- **Archivos:** `cards/social.blade.php`, `heroes/social.blade.php` y el bloque «07» en `themes.css`.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:106: trailing whitespace.
+[32m+[m[32m- **Botones:** en este estilo salen siempre que estén encendidos. En los demás son **opcionales** (ADR-020).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:107: trailing whitespace.
+[32m+[m[32m- **Fotos «tipo video» (2026-12-02):** si el producto tiene varias fotos (hasta 6), pasan solas sin tocar nada.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:108: trailing whitespace.
+[32m+[m[32m  - Fundido entre fotos y acercamiento lento (Ken Burns), con barras de progreso tipo historia; 3,2 s por foto (`SocialSettings::SLIDE_MS`).[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:109: trailing whitespace.
+[32m+[m[32m  - Solo se mueven mientras la tarjeta está en pantalla, y las fotos extra se descargan la primera vez.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:110: trailing whitespace.
+[32m+[m[32m  - Si el equipo pide reducir animaciones, se quedan quietas.[m[41m[m
+docs/decisiones/ADR-019-temas-visuales-de-la-tienda.md:111: trailing whitespace.
+[32m+[m[32m  - En «Descubre» pasa lo mismo: las fotos avanzan solas, y tocar o deslizar pausa 6 s.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:1: trailing whitespace.
+[32m+[m[32m# ADR-020 — «Descubre» (catálogo tipo feed) y botones sociales[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:2: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:3: trailing whitespace.
+[32m+[m[32m- Estado: Aprobada (2026-12-02).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:4: trailing whitespace.
+[32m+[m[32m- El usuario pidió un catálogo estilo red social: deslizar productos en vertical, dar «me gusta», guardar para una próxima compra, compartir y comentar. Las opciones debían poder activarse por configuración en todas las plantillas.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:5: trailing whitespace.
+[32m+[m[32m- **Los comentarios quedan para una segunda fase** (ver al final).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:6: trailing whitespace.
+[32m+[m[32m- Antes de empezar se hizo una copia en `c:\proyect\respaldos\IComez-2026-12-02-antes-de-descubre`, con el código y `base-de-datos.dump`.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:7: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:8: trailing whitespace.
+[32m+[m[32m## Decisión[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:9: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:10: trailing whitespace.
+[32m+[m[32m### 1. Diseño propio (sin copiar marcas)[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:11: trailing whitespace.
+[32m+[m[32m- El formato (feed vertical, corazón, guardar) lo usan muchas plataformas y no está protegido.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:12: trailing whitespace.
+[32m+[m[32m- Para que sea original:[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:13: trailing whitespace.
+[32m+[m[32m  - Nombre propio: **«Descubre»**.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:14: trailing whitespace.
+[32m+[m[32m  - Íconos SVG propios: corazón, marcador y flecha de reenvío.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:15: trailing whitespace.
+[32m+[m[32m  - Barra lateral de vidrio y fondo difuminado con la misma foto.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:16: trailing whitespace.
+[32m+[m[32m  - Ningún nombre, logo, color característico ni sonido de otra red social.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:17: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:18: trailing whitespace.
+[32m+[m[32m### 2. «Descubre» (`/descubre`, `App\Livewire\Store\DiscoverFeed`)[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:19: trailing whitespace.
+[32m+[m[32m- Pantalla completa con un producto por pantalla; se desliza hacia arriba (scroll-snap nativo, sin librerías).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:20: trailing whitespace.
+[32m+[m[32m- Las fotos del producto se pasan de lado, con puntos indicadores.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:21: trailing whitespace.
+[32m+[m[32m- **Doble toque = «me gusta»**, con animación del corazón.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:22: trailing whitespace.
+[32m+[m[32m- Abajo: nombre, precio, «antes», disponibilidad, **«Lo quiero»** y **«Sumar»** (el mismo pedido vivo de ADR-013).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:23: trailing whitespace.
+[32m+[m[32m- Barra lateral: Me gusta (con total), Guardar, Compartir y Ficha.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:24: trailing whitespace.
+[32m+[m[32m- Carga 6 productos y trae más al acercarse al final, hasta 120. Solo productos publicados con foto; primero los destacados y luego los más nuevos.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:25: trailing whitespace.
+[32m+[m[32m- `?producto={slug}` empieza por ese producto (enlace compartido).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:26: trailing whitespace.
+[32m+[m[32m- En el PC se ve como una columna centrada. Teclas ↑ y ↓ para moverse. Aviso «Desliza para ver más» la primera vez.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:27: trailing whitespace.
+[32m+[m[32m- Se entra desde «Descubre» en el menú del PC, junto al buscador en el celular, o desde «Guardados».[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:28: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:29: trailing whitespace.
+[32m+[m[32m### 3. Me gusta y Guardar (`product_reactions`, `App\Domain\Engagement\ProductReactions`)[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:30: trailing whitespace.
+[32m+[m[32m- **Funcionan sin cuenta.**[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:31: trailing whitespace.
+[32m+[m[32m  - El dueño es `u:{id}` si el cliente inició sesión.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:32: trailing whitespace.
+[32m+[m[32m  - Sin sesión es `d:{token}`: cookie `icomez_dispositivo` aleatoria de 40 caracteres, 2 años, httpOnly. No identifica a la persona.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:33: trailing whitespace.
+[32m+[m[32m- **Al iniciar sesión**, lo del dispositivo pasa a la cuenta (escucha del evento `Login`, sin duplicados).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:34: trailing whitespace.
+[32m+[m[32m- **Datos que se muestran:** el total de «me gusta» por producto es público; quién los dio, nunca.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:35: trailing whitespace.
+[32m+[m[32m- **«Guardados»** (`/guardados`):[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:36: trailing whitespace.
+[32m+[m[32m  - Lista de lo guardado para la próxima compra, con contador en el encabezado.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:37: trailing whitespace.
+[32m+[m[32m  - Invita a ingresar para tenerlo en todos los dispositivos.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:38: trailing whitespace.
+[32m+[m[32m- **Rutas:**[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:39: trailing whitespace.
+[32m+[m[32m  - `POST /reacciones/{producto}` activa o quita (60 por minuto).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:40: trailing whitespace.
+[32m+[m[32m  - `GET /reacciones/estado?ids=…` trae el estado de todos los productos visibles en **una sola consulta** (máximo 80).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:41: trailing whitespace.
+[32m+[m[32m  - Solo se aceptan productos publicados y botones encendidos.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:42: trailing whitespace.
+[32m+[m[32m- **En la página:** un almacén Alpine (`$store.social`) cambia el botón al instante y lo confirma con el servidor. Si falla, lo revierte y avisa.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:43: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:44: trailing whitespace.
+[32m+[m[32m### 4. Compartir[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:45: trailing whitespace.
+[32m+[m[32m- Usa el menú nativo del celular (Web Share); en el PC copia el enlace o abre WhatsApp.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:46: trailing whitespace.
+[32m+[m[32m- **Si quien comparte es un vendedor con sesión, el enlace lleva su código** (`SellerReferrals::productLink`), así la venta le suma comisión (ADR-017).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:47: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:48: trailing whitespace.
+[32m+[m[32m### 5. Configuración por plantilla (panel → Inicio de la tienda → «Botones sociales y Descubre»)[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:49: trailing whitespace.
+[32m+[m[32m- `organizations.social_settings` guarda:[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:50: trailing whitespace.
+[32m+[m[32m  - `feed`: mostrar «Descubre».[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:51: trailing whitespace.
+[32m+[m[32m  - `buttons`: like, save y share.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:52: trailing whitespace.
+[32m+[m[32m  - `themes`: estilos donde salen en las tarjetas y en la ficha.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:53: trailing whitespace.
+[32m+[m[32m- **Por defecto (aclaración del usuario: «opcional en los otros estilos»):**[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:54: trailing whitespace.
+[32m+[m[32m  - «Descubre» y los botones vienen encendidos, pero en las tarjetas y la ficha **solo salen en el estilo 07 «Vitrina Social»**.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:55: trailing whitespace.
+[32m+[m[32m  - En los demás estilos (Original, Future, Premium, Mega, Neo y Black Friday) se activan marcándolos en el panel.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:56: trailing whitespace.
+[32m+[m[32m  - Los accesos «Descubre» y «Guardados» del encabezado siguen la misma regla. Así ningún estilo cambia si no se pide, y el Original queda intacto.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:57: trailing whitespace.
+[32m+[m[32m- En «Descubre» y en «Vitrina Social» salen siempre los botones encendidos.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:58: trailing whitespace.
+[32m+[m[32m- Requiere `themes.customize`: Administrador y Marketing. Vendedor y cliente no.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:59: trailing whitespace.
+[32m+[m[32m- **Dónde aparecen:**[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:60: trailing whitespace.
+[32m+[m[32m  - En las **6 tarjetas** (Original y los 5 temas), arriba sobre la foto. Su posición se ajusta por tema para no tapar descuentos ni cintas.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:61: trailing whitespace.
+[32m+[m[32m  - En el PC aparecen al pasar el cursor; los que ya marcaste se quedan visibles. En el celular siempre se ven.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:62: trailing whitespace.
+[32m+[m[32m  - En la **ficha del producto**, en una fila con texto.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:63: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:64: trailing whitespace.
+[32m+[m[32m### 6. Privacidad[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:65: trailing whitespace.
+[32m+[m[32m- La política de datos explica la cookie anónima del dispositivo y que solo se publica el total de «me gusta».[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:66: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:67: trailing whitespace.
+[32m+[m[32m### 7. Tiempo por foto y videos cortos (2026-12-02)[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:68: trailing whitespace.
+[32m+[m[32m- **Segundos por foto**: se eligen en el panel (Inicio de la tienda → «Botones sociales y Descubre»): 1,5 · 2,2 · 3 · 4 · 5 · 6 u 8 s; por defecto 2,2 s.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:69: trailing whitespace.
+[32m+[m[32m  - Se guarda en `social_settings.slide_seconds`. `SocialSettings::slideMs()` alimenta a la vez el cambio de foto (Alpine) y la variable CSS `--sc-slide` (barras y acercamiento), así nunca se desfasan.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:70: trailing whitespace.
+[32m+[m[32m- **Video corto por producto** (`products.video_path`, opcional): se sube en la ficha del producto del panel (MP4, WebM o MOV, máximo 25 MB). Copia antes del cambio: `c:\proyectespaldos\IComez-2026-12-02-antes-de-videos`.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:71: trailing whitespace.
+[32m+[m[32m  - **Vitrina Social**: la tarjeta muestra el video (en silencio, en bucle) en lugar de las fotos, con etiqueta «Video».[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:72: trailing whitespace.
+[32m+[m[32m  - **«Descubre»**: el video va primero y su barra avanza con el video real; al terminar siguen las fotos.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:73: trailing whitespace.
+[32m+[m[32m  - **Ficha**: primer elemento de la galería, con controles y miniatura «Ver video».[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:74: trailing whitespace.
+[32m+[m[32m  - Cuida los datos: solo se descarga y reproduce mientras está en pantalla; con «reducir animaciones» no arranca solo. La portada es la foto principal.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:75: trailing whitespace.
+[32m+[m[32m  - **Pendiente**: comprimir el video al subirlo (requiere FFmpeg, dependencia nueva por aprobar). Por ahora conviene subir videos ya livianos (vertical, 5–30 s).[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:76: trailing whitespace.
+[32m+[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:77: trailing whitespace.
+[32m+[m[32m## Fase 2 (pendiente, documentada): comentarios[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:78: trailing whitespace.
+[32m+[m[32m- **No se implementó** por decisión del usuario. Exige:[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:79: trailing whitespace.
+[32m+[m[32m  - Cuenta obligatoria para comentar.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:80: trailing whitespace.
+[32m+[m[32m  - **Moderación**: aprobar antes de publicar, ocultar y reportar.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:81: trailing whitespace.
+[32m+[m[32m  - Panel para responder como tienda.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:82: trailing whitespace.
+[32m+[m[32m  - Filtros contra spam y lenguaje ofensivo, y límite de frecuencia.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:83: trailing whitespace.
+[32m+[m[32m  - Avisos al equipo.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:84: trailing whitespace.
+[32m+[m[32m  - Cumplir la **Ley 1581 de 2012**: aviso de privacidad, derecho a borrar el comentario y no publicar datos de contacto.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:85: trailing whitespace.
+[32m+[m[32m- **Recomendación** para empezar: **«Preguntas sobre el producto»** moderadas y respondidas por la tienda, y luego comentarios libres o reseñas solo de compradores verificados.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:86: trailing whitespace.
+[32m+[m[32m- El botón «Comentar» se agregará como cuarto botón en `SocialSettings::BUTTONS`, y la barra de «Descubre» ya tiene espacio para él.[m[41m[m
+docs/decisiones/ADR-020-descubre-y-botones-sociales.md:87: trailing whitespace.
+[32m+[m[32m- **Otras ideas para fase 2:** aviso cuando un guardado baje de precio y orden de «Descubre» por popularidad (me gusta y ventas).[m[41m[m
+resources/views/welcome.blade.php:177: trailing whitespace.
+[32m+[m[41m                        [m
+resources/views/welcome.blade.php:189: trailing whitespace.
+[32m+[m[41m                        [m
+resources/views/welcome.blade.php:201: trailing whitespace.
+[32m+[m[41m                        [m
