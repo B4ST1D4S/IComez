@@ -6,6 +6,7 @@ use App\Filament\Resources\Categories\Pages\ManageCategories;
 use App\Filament\Support\Fields;
 use App\Models\Category;
 use App\Support\CurrentOrganization;
+use App\Support\MediaStorage;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -82,7 +83,7 @@ class CategoryResource extends Resource
                     ->columnSpanFull()
                     ->collapsed()
                     ->schema([
-                        FileUpload::make('image_path')->label('Imagen')->image()->disk('public')->directory('categories')
+                        FileUpload::make('image_path')->label('Imagen')->image()->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('categories')
                             ->imageEditor()->maxSize(2048)->columnSpanFull(),
                         Textarea::make('description')->label('Descripción')->rows(2)->columnSpanFull(),
                         TextInput::make('seo_title')->label('Título SEO')->maxLength(70),

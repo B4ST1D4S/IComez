@@ -6,6 +6,7 @@ use App\Domain\Deliveries\RouteProgress;
 use App\Enums\DeliveryStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\MediaStorage;
 use Database\Factories\DeliveryFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -58,7 +59,7 @@ class Delivery extends Model
     use Auditable, BelongsToOrganization, HasFactory;
 
     /** Disco privado para fotos y firmas de entrega. */
-    public const PROOF_DISK = 'local';
+    public const PROOF_DISK = MediaStorage::PRIVATE_DISK;
 
     /** @var array<string, mixed> */
     protected $attributes = ['status' => 'assigned', 'progress' => 0, 'cash_collected' => null];

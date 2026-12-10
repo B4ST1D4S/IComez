@@ -35,6 +35,7 @@ use App\Models\Supplier;
 use App\Models\SupplierConfirmation;
 use App\Models\User;
 use App\Support\CurrentOrganization;
+use App\Support\MediaStorage;
 use App\Support\WhatsApp;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\UploadedFile;
@@ -59,7 +60,7 @@ function adminUser(): User
     return $user;
 }
 
-beforeEach(fn () => Storage::fake('local'));
+beforeEach(fn () => Storage::fake(MediaStorage::PRIVATE_DISK));
 
 it('cada pedido con productos del proveedor le pregunta la existencia por un enlace sin datos del cliente', function () {
     storefrontOrganization();
@@ -161,7 +162,7 @@ it('no despacha sin guía; al registrar la guía queda despachado y el cliente l
     expect(fn () => app(RegisterShipment::class)->handle($order->fresh(), 'Servientrega', '123', 'no-existe.jpg', $user))
         ->toThrow(OrderRuleException::class);
 
-    $path = UploadedFile::fake()->image('guia.jpg')->store('shipping-guides', 'local');
+    $path = UploadedFile::fake()->image('guia.jpg')->store('shipping-guides', MediaStorage::PRIVATE_DISK);
     $shipment = app(RegisterShipment::class)->handle($order->fresh(), 'Servientrega', '2045 778 991', $path, $user);
 
     expect($shipment->tracking_number)->toBe('2045778991')

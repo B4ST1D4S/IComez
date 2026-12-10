@@ -83,3 +83,19 @@
 ## Fotos optimizadas al sincronizar (2026-12-09)
 
 Al descargar las fotos del proveedor, `ImageOptimizer` las convierte a WebP con calidad 82 y conserva la resolución; solo achica las que pasan de 2000 px por lado. Si el WebP no pesa menos, se guarda el original. Los GIF no se tocan porque pueden ser animados, y la transparencia y el giro EXIF se respetan. En una muestra de 40 fotos reales el peso bajó un 49 %. Las fotos ya guardadas no cambian.
+
+## Archivos en Cloudflare R2 (2026-12-10)
+
+- **Dos almacenamientos lógicos** (`App\Support\MediaStorage`):
+  - `media`: fotos y videos públicos (productos, categorías, secciones).
+  - `private`: comprobantes, fotos y firmas de entrega, guías.
+- **En local** apuntan al disco (`storage/app/public` y `storage/app/private`).
+- **En la nube** se cambian solo con variables:
+  - `MEDIA_DISK=r2` y `PRIVATE_DISK=r2`;
+  - `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`;
+  - `R2_MEDIA_BUCKET`, `R2_PRIVATE_BUCKET`, `R2_MEDIA_URL`.
+- **R2 no acepta la ACL pública.** Todo se sube como privado, y las fotos se publican por el dominio del bucket (`media.icomez.co`). El bucket privado no tiene dominio: solo enlaces firmados y temporales.
+- **`php artisan icomez:media-to-r2`** (`--dry-run` para simular, `--private` para incluir los privados) sube lo que hay en el disco local:
+  - Aligera los JPG y PNG a WebP con `ImageOptimizer`.
+  - La versión liviana queda también en local y se actualiza la ruta en la base de datos.
+  - No borra los originales y se puede repetir: lo que ya está en R2 no se vuelve a subir ni a comprimir.

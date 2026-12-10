@@ -166,7 +166,7 @@ it('registra la falla si el catálogo en línea no responde', function () {
 
 it('descarga copias de las fotos solo desde el almacenamiento del catálogo', function () {
     actingAsRole('purchasing');
-    Storage::fake('public');
+    Storage::fake('media');
     $product = Product::factory()->create();
     $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
     Http::fake(['*.digitaloceanspaces.com/*' => Http::response($png, 200, ['Content-Type' => 'image/png'])]);
@@ -178,7 +178,7 @@ it('descarga copias de las fotos solo desde el almacenamiento del catálogo', fu
 
     $images = $product->images()->get();
     expect($images)->toHaveCount(1);
-    Storage::disk('public')->assertExists($images->first()->path);
+    Storage::disk('media')->assertExists($images->first()->path);
 });
 
 it('publica productos importados con el precio sugerido', function () {

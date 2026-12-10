@@ -7,6 +7,7 @@ use App\Filament\Resources\StoreSections\Pages\ManageStoreSections;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\StoreSection;
+use App\Support\MediaStorage;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -76,7 +77,7 @@ class StoreSectionResource extends Resource
                     ->hidden(fn (Get $get) => $type($get) === StoreSectionType::Benefits),
 
                 FileUpload::make('image_path')->label('Imagen')->image()->imageEditor()
-                    ->disk(StoreSection::IMAGE_DISK)->directory('store-sections')->maxSize(4096)
+                    ->disk(StoreSection::IMAGE_DISK)->visibility(MediaStorage::uploadVisibility())->directory('store-sections')->maxSize(4096)
                     ->helperText('Horizontal, mínimo 1600 px de ancho. Máx. 4 MB. En la portada, sin imagen se muestra un mosaico con tus productos.')
                     ->visible(fn (Get $get) => $type($get)?->hasImage() ?? false)
                     ->columnSpanFull(),

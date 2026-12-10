@@ -7,6 +7,7 @@ use App\Domain\CatalogSync\VercatalogoParser;
 use App\Models\Product;
 use App\Support\CurrentOrganization;
 use App\Support\ImageOptimizer;
+use App\Support\MediaStorage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
@@ -46,7 +47,7 @@ class DownloadCatalogImages implements ShouldQueue
         }
 
         app(CurrentOrganization::class)->set($product->organization);
-        $disk = Storage::disk(config('filesystems.catalog_disk', 'public'));
+        $disk = Storage::disk(MediaStorage::DISK);
 
         foreach ($this->urls as $position => $url) {
             if (! $this->isAllowed($url)) {
@@ -70,7 +71,7 @@ class DownloadCatalogImages implements ShouldQueue
 
             $image = ImageOptimizer::optimize($body, self::EXTENSIONS[$type]);
             $path = 'products/'.$product->code.'/'.Str::lower(Str::random(12)).'.'.$image['extension'];
-            $disk->put($path, $image['body'], 'public');
+            $disk->put($path, $image['body']);
 
             $product->images()->create(['path' => $path, 'alt' => $product->name, 'sort_order' => $position]);
         }

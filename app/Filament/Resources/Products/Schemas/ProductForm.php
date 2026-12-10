@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Products\Schemas;
 
 use App\Models\Brand;
 use App\Support\CurrentOrganization;
+use App\Support\MediaStorage;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
@@ -65,7 +66,7 @@ class ProductForm
                             ->addActionLabel('Agregar foto')
                             ->schema([
                                 FileUpload::make('path')->hiddenLabel()->image()->imageEditor()->required()
-                                    ->disk('public')->directory('products')->maxSize(4096),
+                                    ->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('products')->maxSize(4096),
                                 TextInput::make('alt')->label('Texto alternativo')->maxLength(255),
                             ]),
                     ]),
@@ -77,7 +78,7 @@ class ProductForm
                     ->schema([
                         FileUpload::make('video_path')->hiddenLabel()
                             ->acceptedFileTypes(['video/mp4', 'video/webm', 'video/quicktime'])
-                            ->disk('public')->directory('products/videos')->maxSize(25600)
+                            ->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('products/videos')->maxSize(25600)
                             ->helperText('Máximo 25 MB. Formatos: MP4, WebM o MOV (iPhone).'),
                     ]),
 

@@ -6,6 +6,7 @@ use App\Enums\ProductStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasVisibleCode;
+use App\Support\MediaStorage;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -175,7 +176,7 @@ class Product extends Model
     /** URL del video corto del producto (ADR-020), si tiene. */
     public function videoUrl(): ?string
     {
-        return $this->video_path ? Storage::disk(config('filesystems.catalog_disk', 'public'))->url($this->video_path) : null;
+        return $this->video_path ? Storage::disk(MediaStorage::DISK)->url($this->video_path) : null;
     }
 
     public function primaryImage(): ?ProductImage

@@ -6,6 +6,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentRecordStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\MediaStorage;
 use Database\Factories\PaymentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -42,7 +43,7 @@ class Payment extends Model
     use Auditable, BelongsToOrganization, HasFactory;
 
     /** Disco privado donde se guardan los comprobantes. */
-    public const EVIDENCE_DISK = 'local';
+    public const EVIDENCE_DISK = MediaStorage::PRIVATE_DISK;
 
     /**
      * Valores por defecto en memoria (iguales a los de la base de datos).

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MediaStorage;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +35,6 @@ class ProductImage extends Model
 
     public function url(): string
     {
-        return Storage::disk(config('filesystems.catalog_disk', 'public'))->url($this->path);
+        return Storage::disk(MediaStorage::DISK)->url($this->path);
     }
 }

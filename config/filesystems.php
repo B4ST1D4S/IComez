@@ -1,5 +1,28 @@
 <?php
 
+/**
+ * Conexión a Cloudflare R2 (compatible con S3). R2 no acepta archivos con ACL pública:
+ * todo se sube como privado y las fotos se publican por el dominio del bucket (R2_MEDIA_URL).
+ *
+ * @param  array<string, mixed>  $extra
+ * @return array<string, mixed>
+ */
+$r2Disk = fn (?string $bucket, array $extra = []): array => [
+    'driver' => 's3',
+    'key' => env('R2_ACCESS_KEY_ID'),
+    'secret' => env('R2_SECRET_ACCESS_KEY'),
+    'region' => 'auto',
+    'bucket' => $bucket,
+    'endpoint' => env('R2_ENDPOINT'),
+    'use_path_style_endpoint' => true,
+    'visibility' => 'private',
+    'throw' => true,
+    'report' => true,
+] + $extra;
+
+$r2Media = $r2Disk(env('R2_MEDIA_BUCKET'), ['url' => env('R2_MEDIA_URL')]);
+$r2Private = $r2Disk(env('R2_PRIVATE_BUCKET'));
+
 return [
 
     /*
@@ -46,6 +69,37 @@ return [
             'throw' => false,
             'report' => false,
         ],
+
+        /*
+         * Fotos y videos públicos del catálogo (productos, categorías, secciones de la tienda).
+         * En local usan storage/app/public; en la nube, el bucket público de R2 (MEDIA_DISK=r2).
+         */
+        'media' => env('MEDIA_DISK', 'local') === 'r2' ? $r2Media : [
+            'driver' => 'local',
+            'root' => storage_path('app/public'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
+        /*
+         * Archivos privados: comprobantes de pago, fotos y firmas de entrega, guías de envío.
+         * En local usan storage/app/private; en la nube, el bucket privado de R2 (PRIVATE_DISK=r2).
+         */
+        'private' => env('PRIVATE_DISK', 'local') === 'r2' ? $r2Private : [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            // Enlaces firmados y temporales (nunca públicos), en una ruta propia para no chocar con el disco «local».
+            'serve' => true,
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/archivos-privados',
+            'throw' => false,
+            'report' => false,
+        ],
+
+        /* Destinos fijos en R2, usados por el comando que migra los archivos (icomez:media-to-r2). */
+        'r2-media' => $r2Media,
+        'r2-private' => $r2Private,
 
         's3' => [
             'driver' => 's3',

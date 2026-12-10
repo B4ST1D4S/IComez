@@ -10,10 +10,11 @@ use App\Enums\PaymentMethod;
 use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Models\SupplierConfirmation;
+use App\Support\MediaStorage;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
-beforeEach(fn () => Storage::fake('local'));
+beforeEach(fn () => Storage::fake(MediaStorage::PRIVATE_DISK));
 
 /** @return array<string, string> */
 function stepStates(array $progress): array

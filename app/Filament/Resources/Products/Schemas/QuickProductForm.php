@@ -7,6 +7,7 @@ use App\Enums\CostBasis;
 use App\Enums\SupplierStatus;
 use App\Filament\Support\Fields;
 use App\Models\Supplier;
+use App\Support\MediaStorage;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -43,7 +44,7 @@ class QuickProductForm
                     ->columnSpan(1)
                     ->schema([
                         FileUpload::make('images')->hiddenLabel()->multiple()->reorderable()->image()->imageEditor()
-                            ->disk('public')->directory('products')->maxFiles(10)->maxSize(4096)
+                            ->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('products')->maxFiles(10)->maxSize(4096)
                             ->panelLayout('grid')
                             ->helperText('La primera foto es la principal. Máx. 4 MB por foto.'),
                     ]),

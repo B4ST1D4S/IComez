@@ -68,7 +68,7 @@ it('deja intactos los GIF y lo que no es una imagen', function () {
 
 it('guarda las fotos sincronizadas del proveedor ya optimizadas', function () {
     actingAsRole('purchasing');
-    Storage::fake('public');
+    Storage::fake('media');
     $product = Product::factory()->create();
     $jpeg = samplePhoto(1600, 1600);
     Http::fake(['*.digitaloceanspaces.com/*' => Http::response($jpeg, 200, ['Content-Type' => 'image/jpeg'])]);
@@ -76,7 +76,7 @@ it('guarda las fotos sincronizadas del proveedor ya optimizadas', function () {
     (new DownloadCatalogImages($product->id, ['https://vercatalogo101.nyc3.digitaloceanspaces.com/images/a.jpg']))->handle();
 
     $path = $product->images()->sole()->path;
-    $stored = Storage::disk('public')->get($path);
+    $stored = Storage::disk('media')->get($path);
 
     expect($path)->toEndWith('.webp')
         ->and(strlen($stored))->toBeLessThan(strlen($jpeg))

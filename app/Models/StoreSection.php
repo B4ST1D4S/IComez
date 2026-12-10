@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\StoreSectionType;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\MediaStorage;
 use Database\Factories\StoreSectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,7 +47,7 @@ class StoreSection extends Model
     use Auditable, BelongsToOrganization, HasFactory;
 
     /** Disco público: las imágenes de banners se ven en la tienda. */
-    public const IMAGE_DISK = 'public';
+    public const IMAGE_DISK = MediaStorage::DISK;
 
     /** @var array<string, mixed> */
     protected $attributes = ['item_limit' => 8, 'is_active' => true, 'sort_order' => 0];

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\MediaStorage;
 use Database\Factories\ShipmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +33,7 @@ class Shipment extends Model
     /** @use HasFactory<ShipmentFactory> */
     use Auditable, BelongsToOrganization, HasFactory;
 
-    public const GUIDE_DISK = 'local';
+    public const GUIDE_DISK = MediaStorage::PRIVATE_DISK;
 
     /**
      * Transportadoras frecuentes y su página de rastreo ({guia} se reemplaza por el número).
