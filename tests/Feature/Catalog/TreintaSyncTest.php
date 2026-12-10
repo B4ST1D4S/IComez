@@ -247,6 +247,11 @@ it('la sincronización va en su propia fila y una sincronización en curso no se
         'queue' => 'default', 'payload' => '{}', 'attempts' => 0,
         'reserved_at' => null, 'available_at' => now()->subHour()->getTimestamp(), 'created_at' => now()->subHour()->getTimestamp(),
     ]);
+    // En la nube un solo procesador atiende las dos filas: mientras sincroniza, las fotos esperan su turno.
+    expect(app(SystemStatus::class)->queueLooksStalled())->toBeFalse();
+
+    // Sin nada en curso ni señal de vida, las tareas viejas sí indican una cola detenida.
+    DB::table('jobs')->where('queue', 'sync')->delete();
     expect(app(SystemStatus::class)->queueLooksStalled())->toBeTrue();
 });
 

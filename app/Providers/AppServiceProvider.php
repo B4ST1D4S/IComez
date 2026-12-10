@@ -7,11 +7,13 @@ use App\Models\User;
 use App\Support\CurrentOrganization;
 use App\Support\Permissions;
 use App\Support\ShopperKey;
+use App\Support\SystemStatus;
 use Filament\Tables\Table;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -26,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Señal de vida del procesador de la cola, para que el panel distinga «detenida» de «trabajando».
+        Queue::looping(fn () => SystemStatus::recordQueueHeartbeat());
+
         // El superadministrador tiene todos los permisos.
         Gate::before(fn ($user) => $user->hasRole(Permissions::SUPER_ADMIN) ? true : null);
 

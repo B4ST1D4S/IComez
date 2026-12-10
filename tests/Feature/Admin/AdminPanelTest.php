@@ -19,6 +19,7 @@ use App\Models\SupplierOffer;
 use App\Models\User;
 use App\Support\SystemStatus;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -208,6 +209,33 @@ it('el panel avisa en todas las páginas si la cola de trabajos está detenida',
     DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'available_at' => now()->getTimestamp(), 'created_at' => now()->subMinutes(20)->getTimestamp()]);
 
     $this->get('/admin')->assertOk()->assertSee('La cola de trabajos no está corriendo')->assertSee('1 tarea esperando');
+});
+
+it('con muchas tareas acumuladas pero la cola viva, no la da por detenida: muestra que está procesando', function () {
+    config(['queue.default' => 'database']);
+    withMfa(actingAsRole('admin'));
+    DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'available_at' => now()->getTimestamp(), 'created_at' => now()->subMinutes(40)->getTimestamp()]);
+
+    Cache::put(SystemStatus::HEARTBEAT_KEY, now()->subMinute()->getTimestamp());
+
+    $this->get('/admin')->assertOk()
+        ->assertDontSee('La cola de trabajos no está corriendo')
+        ->assertSee('Procesando en segundo plano: 1 tarea pendiente');
+
+    Cache::put(SystemStatus::HEARTBEAT_KEY, now()->subMinutes(20)->getTimestamp());
+
+    $this->get('/admin')->assertOk()->assertSee('La cola de trabajos no está corriendo');
+});
+
+it('una tarea en curso también cuenta como cola viva', function () {
+    config(['queue.default' => 'database']);
+    $old = now()->subMinutes(40)->getTimestamp();
+    DB::table('jobs')->insert([
+        ['queue' => 'sync', 'payload' => '{}', 'attempts' => 1, 'reserved_at' => now()->subMinutes(2)->getTimestamp(), 'available_at' => $old, 'created_at' => $old],
+        ['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null, 'available_at' => $old, 'created_at' => $old],
+    ]);
+
+    expect(app(SystemStatus::class)->queueLooksStalled())->toBeFalse();
 });
 
 it('el aviso de la cola da la instrucción del entorno: script en local, registros de Railway en la nube', function () {

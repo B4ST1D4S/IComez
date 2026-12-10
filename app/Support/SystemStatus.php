@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\CatalogSyncRun;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Throwable;
@@ -18,6 +19,13 @@ final class SystemStatus
 {
     /** Minutos que puede esperar el trabajo más antiguo antes de avisar que la cola está detenida. */
     public const STALLED_AFTER_MINUTES = 5;
+
+    /** Señal que deja el procesador de la cola mientras está vivo (ver {@see self::recordQueueHeartbeat()}). */
+    public const HEARTBEAT_KEY = 'icomez:queue-heartbeat';
+
+    private const HEARTBEAT_EVERY_SECONDS = 30;
+
+    private static int $lastHeartbeat = 0;
 
     /** Segundos máximos para comprobar que Redis responde (no debe demorar la página). */
     private const REDIS_TIMEOUT_SECONDS = 1.0;
@@ -105,7 +113,51 @@ final class SystemStatus
     {
         $oldest = $this->oldestPendingSince();
 
-        return $oldest !== null && $oldest->lt(now()->subMinutes(self::STALLED_AFTER_MINUTES));
+        return $oldest !== null
+            && $oldest->lt(now()->subMinutes(self::STALLED_AFTER_MINUTES))
+            && ! $this->queueWorkerAlive();
+    }
+
+    /**
+     * El procesador de la cola dio señales de vida hace poco, o tiene un trabajo en curso (una sincronización
+     * larga puede tardar hasta 30 min sin volver a dar señal). Con muchas tareas acumuladas la más antigua
+     * puede llevar rato esperando aunque la cola esté avanzando: eso no es una cola detenida.
+     */
+    public function queueWorkerAlive(): bool
+    {
+        $heartbeat = (int) Cache::get(self::HEARTBEAT_KEY, 0);
+
+        if ($heartbeat >= now()->subMinutes(self::STALLED_AFTER_MINUTES)->getTimestamp()) {
+            return true;
+        }
+
+        if ($this->queueDriver() !== 'database') {
+            return false;
+        }
+
+        $retryAfter = (int) config('queue.connections.database.retry_after', 90);
+
+        return DB::table((string) config('queue.connections.database.table', 'jobs'))
+            ->where('reserved_at', '>=', now()->subSeconds($retryAfter)->getTimestamp())
+            ->exists();
+    }
+
+    /** Lo llama el procesador de la cola en cada vuelta; escribe como máximo cada 30 s. */
+    public static function recordQueueHeartbeat(): void
+    {
+        $now = time();
+
+        if ($now - self::$lastHeartbeat < self::HEARTBEAT_EVERY_SECONDS) {
+            return;
+        }
+
+        self::$lastHeartbeat = $now;
+
+        try {
+            Cache::put(self::HEARTBEAT_KEY, $now, now()->addDay());
+        } catch (Throwable) {
+            // Sin caché no hay señal; el aviso usará los trabajos en curso.
+        }
     }
 
     /**
