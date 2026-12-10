@@ -31,7 +31,7 @@ class MediaToR2Command extends Command
         $migrator = new MediaMigrator($dryRun);
 
         $this->info($dryRun ? 'Simulación: no se sube ni se cambia nada.' : 'Subiendo fotos y videos a R2…');
-        $bar = $this->output->createProgressBar();
+        $bar = $this->output->createProgressBar($migrator->countPublicImages());
         $migrator->migratePublic(fn () => $bar->advance());
         $bar->finish();
         $this->newLine();
@@ -47,6 +47,7 @@ class MediaToR2Command extends Command
             ['Fotos aligeradas (WebP)', $totals['optimized']],
             ['Ya estaban en R2', $totals['skipped']],
             ['No encontrados en el disco', $totals['missing']],
+            ['Fallaron (vuelve a correr el comando)', $totals['failed']],
             ['Peso original', round($totals['bytes_before'] / 1_048_576, 1).' MB'],
             ['Peso subido', round($totals['bytes_after'] / 1_048_576, 1).' MB'],
         ]);
@@ -55,6 +56,10 @@ class MediaToR2Command extends Command
             $this->warn("No encontrado: {$path}");
         }
 
-        return self::SUCCESS;
+        foreach (array_slice($migrator->failedPaths, 0, 10, true) as $path => $reason) {
+            $this->error("Falló: {$path} — {$reason}");
+        }
+
+        return $totals['failed'] > 0 ? self::FAILURE : self::SUCCESS;
     }
 }

@@ -15,7 +15,7 @@
         <div>
             <strong>La cola de trabajos no está corriendo:</strong>
             hay {{ $pending ?? 'varias' }} {{ $pending === 1 ? 'tarea esperando' : 'tareas esperando' }} (fotos de productos, sincronizaciones).
-            Abre la ventana de la cola ejecutando <code>c:\proyect\tools\iniciar-icomez.ps1</code> desde tu PowerShell y déjala abierta.
+            {{ \App\Support\SystemStatus::queueFixHint() }}
             <a href="{{ \App\Filament\Pages\SystemStatusPage::getUrl() }}" style="text-decoration: underline">Ver estado del sistema</a>
         </div>
     </div>

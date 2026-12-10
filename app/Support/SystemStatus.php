@@ -108,6 +108,17 @@ final class SystemStatus
         return $oldest !== null && $oldest->lt(now()->subMinutes(self::STALLED_AFTER_MINUTES));
     }
 
+    /**
+     * Qué hacer cuando la cola parece detenida. En local hay que abrir la ventana de la cola;
+     * en la nube la cola corre dentro del servidor (start-container.sh) y se reinicia sola.
+     */
+    public static function queueFixHint(): string
+    {
+        return app()->isProduction()
+            ? 'La cola corre dentro del servidor y se reinicia sola. Si el aviso sigue más de 10 minutos, revisa los registros (Deploy Logs) del servicio IComez en Railway o vuelve a desplegarlo.'
+            : 'Abre la ventana de la cola ejecutando c:\proyect\tools\iniciar-icomez.ps1 desde tu PowerShell y déjala abierta.';
+    }
+
     public function failedJobs(): int
     {
         return DB::table((string) config('queue.failed.table', 'failed_jobs'))->count();

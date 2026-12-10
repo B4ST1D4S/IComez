@@ -2,6 +2,7 @@
 
 namespace App\Domain\CatalogSync;
 
+use App\Support\SystemStatus;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -76,7 +77,7 @@ final class SyncProgress
             $waiting = now()->getTimestamp() - (int) $state['queued_at'];
 
             return $waiting > self::STALLED_QUEUE_MINUTES * 60
-                ? 'En cola hace '.(int) ceil($waiting / 60).' min: la cola de trabajos no está corriendo. Abre la ventana de la cola (iniciar-icomez.ps1).'
+                ? 'En cola hace '.(int) ceil($waiting / 60).' min: la cola de trabajos no está corriendo. '.SystemStatus::queueFixHint()
                 : 'En cola: empieza en unos segundos…';
         }
 

@@ -13,6 +13,8 @@ use App\Support\ImageOptimizer;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Pasa los archivos guardados en el disco local a Cloudflare R2 (ADR-010).
@@ -33,11 +35,19 @@ class MediaMigrator
     /** Los WebP ya vienen livianos (sincronización nueva): se copian sin volver a comprimir. */
     private const OPTIMIZABLE = ['jpg', 'jpeg', 'png'];
 
-    /** @var array{uploaded: int, optimized: int, skipped: int, missing: int, bytes_before: int, bytes_after: int} */
-    public array $totals = ['uploaded' => 0, 'optimized' => 0, 'skipped' => 0, 'missing' => 0, 'bytes_before' => 0, 'bytes_after' => 0];
+    /** @var array{uploaded: int, optimized: int, skipped: int, missing: int, failed: int, bytes_before: int, bytes_after: int} */
+    public array $totals = ['uploaded' => 0, 'optimized' => 0, 'skipped' => 0, 'missing' => 0, 'failed' => 0, 'bytes_before' => 0, 'bytes_after' => 0];
 
     /** @var list<string> */
     public array $missingPaths = [];
+
+    /** @var array<string, string> Ruta => motivo de las que no se pudieron subir (se reintentan al volver a correr el comando). */
+    public array $failedPaths = [];
+
+    public function countPublicImages(): int
+    {
+        return ProductImage::query()->count();
+    }
 
     public function __construct(private bool $dryRun = false) {}
 
@@ -50,18 +60,18 @@ class MediaMigrator
     {
         ProductImage::query()->orderBy('id')->chunkById(200, function ($images) use ($progress): void {
             foreach ($images as $image) {
-                $this->moveImage($image, 'path');
+                $this->attempt((string) $image->path, fn () => $this->moveImage($image, 'path'));
                 $progress && $progress($image->path);
             }
         });
 
         foreach ([Category::class, StoreSection::class] as $model) {
             $model::withoutGlobalScopes()->whereNotNull('image_path')->orderBy('id')
-                ->each(fn (Model $record) => $this->moveImage($record, 'image_path'));
+                ->each(fn (Model $record) => $this->attempt((string) $record->getAttribute('image_path'), fn () => $this->moveImage($record, 'image_path')));
         }
 
         Product::withoutGlobalScopes()->whereNotNull('video_path')->orderBy('id')
-            ->each(fn (Product $product) => $this->copy((string) $product->video_path, self::SOURCE_PUBLIC, self::TARGET_PUBLIC));
+            ->each(fn (Product $product) => $this->attempt((string) $product->video_path, fn () => $this->copy((string) $product->video_path, self::SOURCE_PUBLIC, self::TARGET_PUBLIC)));
     }
 
     /**
@@ -77,7 +87,20 @@ class MediaMigrator
             ->filter()->unique();
 
         foreach ($paths as $path) {
-            $this->copy((string) $path, self::SOURCE_PRIVATE, self::TARGET_PRIVATE);
+            $this->attempt((string) $path, fn () => $this->copy((string) $path, self::SOURCE_PRIVATE, self::TARGET_PRIVATE));
+        }
+    }
+
+    /**
+     * Un archivo que falla (red, permisos) no detiene la migración: se anota y se sigue con el siguiente.
+     */
+    private function attempt(string $path, callable $work): void
+    {
+        try {
+            $work();
+        } catch (Throwable $exception) {
+            $this->totals['failed']++;
+            $this->failedPaths[$path] = Str::limit($exception->getMessage(), 160);
         }
     }
 

@@ -5,6 +5,7 @@ use App\Models\Delivery;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Support\MediaStorage;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -116,4 +117,26 @@ it('sube las fotos al bucket como privadas: R2 no acepta la ACL pública', funct
     config(['filesystems.disks.media' => config('filesystems.disks.r2-media') + ['driver' => 's3']]);
 
     expect(MediaStorage::uploadVisibility())->toBe('private');
+});
+
+it('si un archivo falla al subir, lo anota y sigue con los demás', function () {
+    actingAsRole('admin');
+    $product = Product::factory()->create();
+    Storage::disk('public')->put('products/P1/a.webp', 'a');
+    Storage::disk('public')->put('products/P1/b.webp', 'b');
+    $product->images()->create(['path' => 'products/P1/a.webp', 'alt' => 'x', 'sort_order' => 0]);
+    $product->images()->create(['path' => 'products/P1/b.webp', 'alt' => 'x', 'sort_order' => 1]);
+
+    $failing = Mockery::mock(Filesystem::class);
+    $failing->shouldReceive('exists')->with('products/P1/a.webp')->andThrow(new RuntimeException('tiempo agotado'));
+    $failing->shouldReceive('exists')->with('products/P1/b.webp')->andReturn(false);
+    $failing->shouldReceive('put')->once()->with('products/P1/b.webp', 'b');
+    Storage::set('r2-media', $failing);
+
+    $migrator = new MediaMigrator;
+    $migrator->migratePublic();
+
+    expect($migrator->totals['failed'])->toBe(1)
+        ->and($migrator->totals['uploaded'])->toBe(1)
+        ->and($migrator->failedPaths)->toHaveKey('products/P1/a.webp');
 });

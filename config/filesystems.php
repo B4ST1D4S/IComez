@@ -18,6 +18,9 @@ $r2Disk = fn (?string $bucket, array $extra = []): array => [
     'visibility' => 'private',
     'throw' => true,
     'report' => true,
+    // Sin tiempo límite una conexión colgada puede esperar para siempre; con esto falla y se reintenta.
+    'http' => ['connect_timeout' => 10, 'timeout' => 60],
+    'retries' => 3,
 ] + $extra;
 
 $r2Media = $r2Disk(env('R2_MEDIA_BUCKET'), ['url' => env('R2_MEDIA_URL')]);

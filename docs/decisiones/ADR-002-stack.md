@@ -25,3 +25,14 @@
   - Es solo lectura (`App\Support\SystemStatus`) y muestra el motor de la cola, de la caché y de las sesiones, si Redis responde, los trabajos pendientes y fallidos, y la última sincronización de catálogos.
   - Avisa si hay trabajos esperando más de 10 minutos, señal de que la cola no está corriendo.
   - El usuario eligió esta tarjeta en lugar de un interruptor de Redis en el panel: el cambio a Redis sigue siendo configuración del servidor (`.env`), para no dejar la tienda caída con un clic.
+
+## Cola y programador en Railway sin servicios extra (2026-12-10)
+
+- **Para no pagar servicios aparte por ahora**, `start-container.sh` (en la raíz; Railpack lo usa en lugar de su arranque estándar) corre, dentro del mismo servicio web:
+  - `queue:work --queue=default,sync`, que procesa fotos, sincronizaciones y avisos;
+  - `schedule:work`, el programador de tareas.
+  Cada uno se reinicia solo si se cae.
+- **Para separar después:** si el tráfico crece, se crean servicios `worker` y `cron` y se pone `ICOMEZ_EMBEDDED_WORKERS=false` en el web.
+- **`retry_after` de la cola en base de datos** sube a 1.900 s (más que la sincronización más larga, de 30 min), para que un trabajo largo nunca se tome dos veces.
+- **El aviso de «cola detenida»** da la instrucción según el entorno: en local, el script `iniciar-icomez.ps1`; en la nube, revisar los registros del servicio en Railway.
+- Horizon sigue reservado para cuando se use Redis.
