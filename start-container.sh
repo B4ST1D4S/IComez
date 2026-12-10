@@ -26,7 +26,7 @@ keep_running() {
 
 if [ "${ICOMEZ_EMBEDDED_WORKERS:-true}" = "true" ]; then
   echo "Iniciando la cola de trabajos y el programador de tareas ..."
-  keep_running php artisan queue:work --queue=default,sync --sleep=3 --tries=3 --max-time=3600 &
+  keep_running php artisan queue:work --queue=priority,default,sync --sleep=3 --tries=3 --max-time=3600 &
   keep_running php artisan schedule:work &
 fi
 

@@ -10,6 +10,7 @@ use App\Enums\CatalogChangeType;
 use App\Filament\Resources\CatalogSourceItems\Pages\ListCatalogSourceItems;
 use App\Filament\Resources\Products\Tables\ProductsTable;
 use App\Filament\Support\Fields;
+use App\Jobs\CategorizeCatalogItemsJob;
 use App\Models\CatalogChange;
 use App\Models\CatalogSource;
 use App\Models\CatalogSourceItem;
@@ -43,6 +44,9 @@ use UnitEnum;
 class CatalogSourceItemResource extends Resource
 {
     protected static ?string $model = CatalogSourceItem::class;
+
+    /** Hasta cuántos productos se organizan al instante; más que eso va a segundo plano (el servidor corta las peticiones largas). */
+    public const CATEGORIZE_NOW_LIMIT = 25;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowPath;
 
@@ -177,6 +181,14 @@ class CatalogSourceItemResource extends Resource
                     ])
                     ->action(function (Collection $records, array $data): void {
                         $category = Category::query()->findOrFail($data['category_id']);
+                        $items = $records->whereInstanceOf(CatalogSourceItem::class);
+
+                        if ($items->count() > self::CATEGORIZE_NOW_LIMIT) {
+                            self::categorizeInBackground($items, $category, (bool) ($data['remember'] ?? false), (bool) ($data['auto_publish'] ?? false));
+
+                            return;
+                        }
+
                         $result = self::categorize($records->whereInstanceOf(CatalogSourceItem::class), $category, (bool) ($data['remember'] ?? false), (bool) ($data['auto_publish'] ?? false));
 
                         if ($result !== null) {
@@ -215,6 +227,25 @@ class CatalogSourceItemResource extends Resource
             ->mapWithKeys(fn (Category $category) => [$category->id => ($category->parent ? $category->parent->name.' › ' : '').$category->name])
             ->sort()
             ->all();
+    }
+
+    /** @param Collection<int, CatalogSourceItem> $items */
+    private static function categorizeInBackground(Collection $items, Category $category, bool $remember, bool $autoPublish): void
+    {
+        $user = self::user();
+
+        if (! $user->can('catalog_sync.manage')) {
+            Notification::make()->danger()->title('No tienes permiso para organizar productos de proveedores.')->send();
+
+            return;
+        }
+
+        CategorizeCatalogItemsJob::dispatch($items->modelKeys(), $category->id, $user->id, $remember, $autoPublish);
+
+        Notification::make()->success()
+            ->title("Organizando {$items->count()} productos en {$category->name}")
+            ->body('Se hace en segundo plano y tarda unos minutos. Puedes seguir trabajando; recarga la página para ver el avance.')
+            ->send();
     }
 
     /**

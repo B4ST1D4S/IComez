@@ -200,7 +200,7 @@ return [
         'supervisor-1' => [
             'connection' => 'redis',
             // «sync»: sincronizaciones de catálogos (largas) en su propia fila.
-            'queue' => ['default', 'sync'],
+            'queue' => ['priority', 'default', 'sync'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,

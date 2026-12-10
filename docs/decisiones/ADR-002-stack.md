@@ -29,7 +29,7 @@
 ## Cola y programador en Railway sin servicios extra (2026-12-10)
 
 - **Para no pagar servicios aparte por ahora**, `start-container.sh` (en la raíz; Railpack lo usa en lugar de su arranque estándar) corre, dentro del mismo servicio web:
-  - `queue:work --queue=default,sync`, que procesa fotos, sincronizaciones y avisos;
+  - `queue:work --queue=priority,default,sync`, que procesa primero lo que pide una persona (p. ej. «Asignar categoría» de más de 25 productos), luego fotos y avisos, y al final sincronizaciones;
   - `schedule:work`, el programador de tareas.
   Cada uno se reinicia solo si se cae.
 - **Para separar después:** si el tráfico crece, se crean servicios `worker` y `cron` y se pone `ICOMEZ_EMBEDDED_WORKERS=false` en el web.

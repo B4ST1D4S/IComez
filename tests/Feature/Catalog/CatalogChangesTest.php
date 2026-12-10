@@ -9,8 +9,10 @@ use App\Enums\AvailabilityStatus;
 use App\Enums\CatalogChangeType;
 use App\Enums\ProductStatus;
 use App\Filament\Resources\CatalogChanges\Pages\ListCatalogChanges;
+use App\Filament\Resources\CatalogSourceItems\CatalogSourceItemResource;
 use App\Filament\Resources\CatalogSourceItems\Pages\ListCatalogSourceItems;
 use App\Filament\Resources\Products\Pages\ListProducts;
+use App\Jobs\CategorizeCatalogItemsJob;
 use App\Models\CatalogChange;
 use App\Models\CatalogSource;
 use App\Models\CatalogSourceCategory;
@@ -19,6 +21,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\SupplierOffer;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 use App\Support\Spreadsheet;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
@@ -194,6 +197,37 @@ it('asigna categoría en lote, importa y recuerda la categoría del proveedor pa
     app(CatalogSynchronizer::class)->sync($source->fresh(), [external('NUEVO-1', 9_000)], isComplete: false);
 
     expect(Product::query()->where('category_id', $toys->id)->count())->toBe(3);
+});
+
+it('una selección grande se organiza en segundo plano para no cortar la petición', function () {
+    actingAsRole('purchasing');
+    Filament::setCurrentPanel('admin');
+    $toys = Category::factory()->create(['name' => 'Juguetes', 'slug' => 'juguetes']);
+    $source = sourceImporting();
+    $items = CatalogSourceItem::factory()->count(CatalogSourceItemResource::CATEGORIZE_NOW_LIMIT + 1)
+        ->create(['catalog_source_id' => $source->id, 'external_category' => 'JUGUETERIA']);
+
+    Livewire::test(ListCatalogSourceItems::class)
+        ->callTableBulkAction('categorize', $items, data: ['category_id' => $toys->id, 'remember' => true])
+        ->assertNotified('Organizando '.$items->count().' productos en Juguetes');
+
+    expect(Product::query()->count())->toBe(0);
+
+    $job = null;
+    Queue::assertPushedOn(CategorizeCatalogItemsJob::QUEUE, CategorizeCatalogItemsJob::class, function (CategorizeCatalogItemsJob $pushed) use (&$job) {
+        $job = $pushed;
+
+        return true;
+    });
+
+    // El trabajador de la cola no tiene sesión ni organización: el trabajo las fija él mismo.
+    auth()->logout();
+    app(CurrentOrganization::class)->forget();
+    app()->call([$job, 'handle']);
+
+    expect(Product::query()->withoutGlobalScopes()->where('category_id', $toys->id)->count())->toBe($items->count())
+        ->and(CatalogSourceCategory::query()->withoutGlobalScopes()->where('external_name', 'JUGUETERIA')->sole()->category_id)->toBe($toys->id)
+        ->and(auth()->check())->toBeFalse();
 });
 
 it('cambia la categoría de varios productos y los muestra en «Sin categoría»', function () {
