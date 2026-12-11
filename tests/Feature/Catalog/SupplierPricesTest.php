@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\CatalogSync\CatalogSyncException;
 use App\Domain\CatalogSync\SupplierPrices;
 use App\Domain\CatalogSync\SyncCatalogSource;
 use App\Domain\CatalogSync\VercatalogoParser;
@@ -60,6 +61,14 @@ it('importa sin precio cuando el catálogo lo permite y toma la referencia de la
         ->and($products[0]->hasCost())->toBeFalse()
         ->and($products[0]->reference)->toBe('VC-1020')
         ->and($products[1]->reference)->toBeNull();
+});
+
+it('un catálogo sin precios no se sincroniza como vacío: avisa que active importar sin costo', function () {
+    $user = actingAsRole('purchasing');
+    $source = CatalogSource::factory()->create(['import_without_cost' => false]);
+
+    expect(fn () => app(SyncCatalogSource::class)->fromJson($source, json_encode(castanoSample()), $user))
+        ->toThrow(CatalogSyncException::class, 'Importar aunque no tenga precio');
 });
 
 it('la sincronización deja el costo pendiente y no pisa lo que registró el proveedor', function () {

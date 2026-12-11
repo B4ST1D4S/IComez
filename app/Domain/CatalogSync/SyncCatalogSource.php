@@ -51,7 +51,7 @@ class SyncCatalogSource
 
             $records = $this->client->fetch($source);
 
-            return $this->runAutopilot($this->synchronizer->sync($source, $this->parser->parse($records, $source->price_field, $source->import_without_cost), user: $user));
+            return $this->runAutopilot($this->synchronizer->sync($source, $this->parseRecords($source, $records), user: $user));
         } catch (CatalogSyncException $exception) {
             $this->recordFailure($source, $exception);
 
@@ -76,7 +76,29 @@ class SyncCatalogSource
             throw new CatalogSyncException('El archivo no es una lista de productos de vercatalogo en formato JSON.');
         }
 
-        return $this->runAutopilot($this->synchronizer->sync($source, $this->parser->parse($data, $source->price_field, $source->import_without_cost), $isComplete, $user));
+        return $this->runAutopilot($this->synchronizer->sync($source, $this->parseRecords($source, $data), $isComplete, $user));
+    }
+
+    /**
+     * Convierte los registros de vercatalogo. Si el catálogo trae productos pero ninguno con
+     * precio, se detiene con un aviso claro en vez de sincronizar «0 productos» (que además
+     * marcaría como agotado todo lo vinculado).
+     *
+     * @param  array<mixed>  $records
+     * @return list<ExternalProduct>
+     */
+    private function parseRecords(CatalogSource $source, array $records): array
+    {
+        $products = $this->parser->parse($records, $source->price_field, $source->import_without_cost);
+
+        if ($products === [] && $records !== [] && ! $source->import_without_cost) {
+            throw new CatalogSyncException(sprintf(
+                'El catálogo tiene %d productos, pero ninguno publica precio. Edita el catálogo y activa «Importar aunque no tenga precio»; llegarán con costo pendiente para pedírselo al proveedor.',
+                count($records),
+            ));
+        }
+
+        return $products;
     }
 
     /** Aplica las reglas automáticas sobre lo que cambió (ADR-018). */
