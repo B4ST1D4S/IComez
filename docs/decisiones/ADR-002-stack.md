@@ -36,3 +36,9 @@
 - **`retry_after` de la cola en base de datos** sube a 1.900 s (más que la sincronización más larga, de 30 min), para que un trabajo largo nunca se tome dos veces.
 - **El aviso de «cola detenida»** da la instrucción según el entorno: en local, el script `iniciar-icomez.ps1`; en la nube, revisar los registros del servicio en Railway.
 - Horizon sigue reservado para cuando se use Redis.
+
+## Dirección única en producción (2026-12-10)
+
+- En producción todo se sirve por `APP_URL` (`https://icomez.co`). Quien entra por la dirección técnica de Railway (`*.up.railway.app`) recibe una redirección 301 a la misma ruta en icomez.co (`RedirectToCanonicalHost`). No se redirigen la ruta de salud `/up` ni los envíos de formularios (POST).
+- Los enlaces generados (contraseñas de vendedores, seguimiento de pedidos, WhatsApp, correos) usan siempre `APP_URL` (`URL::forceRootUrl`), aunque quien los genere haya entrado por otra dirección.
+- Motivo: la sesión, la vista previa del diseño y el modo claro/oscuro se guardan por dirección; con dos direcciones el equipo veía cosas distintas a los clientes.

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Domain\Engagement\ProductReactions;
+use App\Http\Middleware\RedirectToCanonicalHost;
 use App\Models\User;
 use App\Support\CurrentOrganization;
 use App\Support\Permissions;
@@ -59,6 +60,12 @@ class AppServiceProvider extends ServiceProvider
 
         if ($this->app->isProduction()) {
             URL::forceHttps();
+
+            // Los enlaces (contraseñas, seguimiento, WhatsApp, correos) salen siempre con la dirección oficial,
+            // aunque quien los genere haya entrado por otra (p. ej. la de Railway).
+            if (RedirectToCanonicalHost::canonicalHost() !== null) {
+                URL::forceRootUrl(rtrim((string) config('app.url'), '/'));
+            }
         }
     }
 }
