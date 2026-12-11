@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\Storage;
  * @property int $organization_id
  * @property string $code
  * @property string $name
+ * @property ?string $reference Referencia o modelo (p. ej. 602-A)
  * @property string $slug
  * @property ?int $category_id
  * @property ?int $brand_id
@@ -55,7 +56,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Collection<int, ProductImage> $images
  */
 #[Fillable([
-    'name', 'slug', 'brand_id', 'category_id', 'short_description', 'description',
+    'name', 'reference', 'slug', 'brand_id', 'category_id', 'short_description', 'description',
     'specifications', 'video_path', 'margin_percent', 'margin_amount', 'tax_rate', 'shipping_included', 'extra_cost', 'is_featured', 'seo_title', 'seo_description',
 ])]
 class Product extends Model

@@ -41,9 +41,9 @@ class ProductsTable
                 ViewColumn::make('thumbnail')->label('')->view('filament.columns.image-preview')
                     ->state(fn (Product $record) => $record->thumbnailUrl()),
                 ...ProductQuickEdit::columns(),
-                TextColumn::make('name')->hidden(fn ($livewire) => ProductQuickEdit::isOn($livewire))->label('Producto')->searchable(['name', 'code'])->sortable()->weight(FontWeight::SemiBold)->wrap()->lineClamp(2)
+                TextColumn::make('name')->hidden(fn ($livewire) => ProductQuickEdit::isOn($livewire))->label('Producto')->searchable(['name', 'code', 'reference'])->sortable()->weight(FontWeight::SemiBold)->wrap()->lineClamp(2)
                     ->extraCellAttributes(['style' => 'min-width:13rem;max-width:22rem'])
-                    ->description(fn (Product $record) => $record->code.($record->category ? ' · '.$record->category->name : '')),
+                    ->description(fn (Product $record) => $record->code.($record->reference ? ' · Ref. '.$record->reference : '').($record->category ? ' · '.$record->category->name : '')),
                 ...array_map(fn (TextColumn $column) => $column->hidden(fn ($livewire) => ProductQuickEdit::isOn($livewire)), self::pricingColumns()),
                 TextColumn::make('status')->label('Estado')->badge()->sortable(),
                 TextColumn::make('brand.name')->label('Marca')->toggleable(isToggledHiddenByDefault: true),

@@ -2,6 +2,7 @@
 
 namespace App\Domain\CatalogSync;
 
+use App\Domain\Catalog\ProductReference;
 use App\Domain\Catalog\SlugGenerator;
 use App\Enums\AvailabilityStatus;
 use App\Enums\CatalogChangeType;
@@ -144,6 +145,7 @@ class CatalogSynchronizer
 
         $product = new Product([
             'name' => $name,
+            'reference' => ProductReference::fromName($external->name),
             'slug' => $this->slugs->forProduct($name),
             'category_id' => $categoryId,
             'description' => filled($external->description) ? trim((string) $external->description) : null,

@@ -99,3 +99,9 @@ Al descargar las fotos del proveedor, `ImageOptimizer` las convierte a WebP con 
   - Aligera los JPG y PNG a WebP con `ImageOptimizer`.
   - La versión liviana queda también en local y se actualiza la ruta en la base de datos.
   - No borra los originales y se puede repetir: lo que ya está en R2 no se vuelve a subir ni a comprimir.
+
+## Referencia del producto en su propia columna (2026-12-10)
+
+- `products.reference` guarda la referencia o modelo (p. ej. «602-A», «A2406-971»). vercatalogo no la envía aparte: su `idref`/`modelo`/`codigos` es un código interno (p. ej. `r73qw5qtfj9`) que sigue en `supplier_offers.supplier_reference` para reconocer el producto en cada sincronización.
+- Al importar, `ProductReference::fromName()` la toma del final del nombre del proveedor (≈94 % de Viral Tech). El nombre no cambia. Si no se reconoce, queda vacía y se escribe a mano en la ficha; la sincronización no la pisa.
+- La migración rellenó la referencia de los productos existentes con la misma regla.

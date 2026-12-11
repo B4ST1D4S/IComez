@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Domain\Catalog\ProductReference;
 use App\Models\Brand;
 use App\Support\CurrentOrganization;
 use App\Support\MediaStorage;
@@ -33,6 +34,8 @@ class ProductForm
                     ->columnSpan(2)
                     ->schema([
                         TextInput::make('name')->label('Nombre')->required()->maxLength(255)->columnSpanFull(),
+                        TextInput::make('reference')->label('Referencia o modelo')->maxLength(ProductReference::MAX_LENGTH)->placeholder('602-A')
+                            ->helperText('Se toma sola del final del nombre al importar; corrígela si hace falta.'),
                         TextInput::make('slug')->label('URL')->prefix('/producto/')->required()->alphaDash()->maxLength(255)
                             ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->where('organization_id', app(CurrentOrganization::class)->id()))
                             ->columnSpanFull(),

@@ -15,11 +15,12 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property int $id
  * @property int $organization_id
  * @property int $product_variant_id
+ * @property ?int $inventory_lot_id Lote del que sale o al que entra (opcional)
  * @property InventoryMovementType $type
  * @property int $quantity
  * @property int $stock_after
  */
-#[Fillable(['product_variant_id', 'type', 'quantity', 'stock_after', 'reason', 'reference_type', 'reference_id', 'user_id'])]
+#[Fillable(['product_variant_id', 'inventory_lot_id', 'type', 'quantity', 'stock_after', 'reason', 'reference_type', 'reference_id', 'user_id'])]
 class InventoryMovement extends Model
 {
     use BelongsToOrganization;
@@ -39,6 +40,12 @@ class InventoryMovement extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    /** @return BelongsTo<InventoryLot, $this> */
+    public function lot(): BelongsTo
+    {
+        return $this->belongsTo(InventoryLot::class, 'inventory_lot_id');
     }
 
     /** @return BelongsTo<User, $this> */

@@ -68,6 +68,12 @@ class ProductVariant extends Model
         return $this->belongsTo(Product::class);
     }
 
+    /** @return HasMany<InventoryLot, $this> */
+    public function lots(): HasMany
+    {
+        return $this->hasMany(InventoryLot::class);
+    }
+
     /** @return HasMany<SupplierOffer, $this> */
     public function offers(): HasMany
     {
