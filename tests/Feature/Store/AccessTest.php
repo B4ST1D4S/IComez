@@ -18,6 +18,8 @@ use App\Support\CurrentOrganization;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Support\Facades\Notification;
 use PragmaRX\Google2FA\Google2FA;
 
 beforeEach(function () {
@@ -213,4 +215,22 @@ it('muestra el botón Ingresar a visitantes y las páginas de acceso cargan', fu
     $this->get(route('store.seller-application'))->assertOk();
     $this->get(route('password.request'))->assertOk();
     $this->get(route('store.account'))->assertRedirect(route('store.login'));
+});
+
+it('el correo para restablecer la contraseña sale en español y con el enlace de IComez', function () {
+    Notification::fake();
+    $user = User::factory()->create(['email' => 'admin@icomez.test']);
+
+    $this->post('/recuperar-contrasena', ['email' => 'ADMIN@icomez.test'])->assertSessionHas('status');
+
+    Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+        $mail = $notification->toMail($user);
+
+        expect($mail->subject)->toBe('Restablece tu contraseña de IComez')
+            ->and($mail->actionText)->toBe('Crear nueva contraseña')
+            ->and($mail->actionUrl)->toContain('/restablecer-contrasena/')
+            ->and((string) $mail->render())->toContain('Recibimos una solicitud')->toContain('¡Hola!');
+
+        return true;
+    });
 });
