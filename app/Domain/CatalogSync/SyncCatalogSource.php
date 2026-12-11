@@ -49,9 +49,15 @@ class SyncCatalogSource
                 }
             }
 
-            $records = $this->client->fetch($source);
+            // Vercatalogo: crear cientos de productos nuevos tarda; el avance se ve en «Catálogos conectados».
+            try {
+                $records = $this->client->fetch($source);
+                SyncProgress::put($source->id, ['phase' => SyncProgress::SAVING]);
 
-            return $this->runAutopilot($this->synchronizer->sync($source, $this->parseRecords($source, $records), user: $user));
+                return $this->runAutopilot($this->synchronizer->sync($source, $this->parseRecords($source, $records), user: $user));
+            } finally {
+                SyncProgress::forget($source->id);
+            }
         } catch (CatalogSyncException $exception) {
             $this->recordFailure($source, $exception);
 

@@ -114,17 +114,13 @@ final class SyncActions
     }
 
     /**
-     * Sincroniza ya (vercatalogo, como siempre) o, si la lectura es lenta (Treinta), la deja
-     * corriendo en segundo plano y avisa: el resultado aparece en la lista al terminar.
+     * Deja la sincronización corriendo en segundo plano y avisa: el resultado aparece en la
+     * lista al terminar. Ningún proveedor se sincroniza dentro de la página: Treinta lee página
+     * por página y un catálogo nuevo de vercatalogo puede crear cientos de productos, y el
+     * servidor corta las peticiones largas («Error al cargar la página»).
      */
     private static function start(Action $action, CatalogSource $source): void
     {
-        if ($source->provider !== CatalogSource::PROVIDER_TREINTA) {
-            self::run($action, fn () => app(SyncCatalogSource::class)->fromRemote($source, self::user()));
-
-            return;
-        }
-
         // Bloquea un segundo intento solo si la actual avanzó hace poco (si se cortó, se puede reintentar).
         $current = SyncProgress::get($source->id);
 
@@ -139,7 +135,7 @@ final class SyncActions
 
         Notification::make()->info()
             ->title('Sincronización de '.$source->supplier->name.' en curso')
-            ->body('El catálogo de Treinta se lee página por página y tarda unos minutos. Puedes seguir trabajando: al terminar, las novedades aparecen aquí y el resultado en «Catálogos conectados».')
+            ->body(($source->provider === CatalogSource::PROVIDER_TREINTA ? 'El catálogo de Treinta se lee página por página y tarda unos minutos. ' : 'Puede tardar un par de minutos si hay muchos productos nuevos. ').'Puedes seguir trabajando: al terminar, las novedades aparecen aquí y el resultado en «Catálogos conectados».')
             ->persistent()
             ->send();
     }

@@ -7,8 +7,10 @@ use App\Domain\CatalogSync\VercatalogoParser;
 use App\Domain\Pricing\VariantPricing;
 use App\Enums\AvailabilityStatus;
 use App\Enums\CatalogChangeType;
+use App\Filament\Resources\CatalogSources\Pages\ListCatalogSources;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Suppliers\Pages\EditSupplier;
+use App\Jobs\SyncCatalogSourceJob;
 use App\Livewire\Supplier\PriceSheet;
 use App\Models\CatalogChange;
 use App\Models\CatalogSource;
@@ -69,6 +71,15 @@ it('un catálogo sin precios no se sincroniza como vacío: avisa que active impo
 
     expect(fn () => app(SyncCatalogSource::class)->fromJson($source, json_encode(castanoSample()), $user))
         ->toThrow(CatalogSyncException::class, 'Importar aunque no tenga precio');
+});
+
+it('«Sincronizar ahora» de vercatalogo corre en segundo plano para no cortarse con catálogos grandes', function () {
+    actingAsRole('admin');
+    $source = CatalogSource::factory()->create();
+
+    Livewire::test(ListCatalogSources::class)->callTableAction('syncNow', $source);
+
+    Queue::assertPushed(SyncCatalogSourceJob::class, fn (SyncCatalogSourceJob $job) => $job->catalogSourceId === $source->id);
 });
 
 it('la sincronización deja el costo pendiente y no pisa lo que registró el proveedor', function () {
