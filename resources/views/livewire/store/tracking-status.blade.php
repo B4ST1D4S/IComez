@@ -175,6 +175,18 @@
         {{-- Pago y comprobante (ADR-018): sin chats de ida y vuelta. --}}
         <div class="mt-6 rounded-2xl border border-volt-200 bg-volt-50/50 p-4 sm:p-5">
             <p class="font-display text-lg font-semibold">Paga {{ \App\Support\Money::format($order->balanceDue()) }}</p>
+            @php
+                // Logos oficiales de los medios con datos cargados (archivos en public/images/pagos).
+                $paymentLogos = collect(['nequi' => ['Nequi', $order->organization->nequi_number], 'bre-b' => ['Bre-B', $order->organization->bre_b_key]])
+                    ->filter(fn (array $method, string $file) => filled($method[1]) && file_exists(public_path("images/pagos/{$file}.png")));
+            @endphp
+            @if ($paymentDetails && $paymentLogos->isNotEmpty())
+                <div class="mt-3 flex items-center gap-3">
+                    @foreach ($paymentLogos as $file => $method)
+                        <img src="{{ asset("images/pagos/{$file}.png") }}" alt="{{ $method[0] }}" class="h-8 w-auto rounded-md bg-white p-1" loading="lazy">
+                    @endforeach
+                </div>
+            @endif
             @if ($paymentDetails)
                 <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-700">{{ $paymentDetails }}</p>
             @else

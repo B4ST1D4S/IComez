@@ -130,6 +130,7 @@ it('guarda la configuración comercial', function () {
             'payment_fee_percent' => '2.99',
             'payment_fee_fixed' => '900',
             'whatsapp_number' => '573001234567',
+            'bre_b_key' => '@icomez',
         ])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -137,7 +138,8 @@ it('guarda la configuración comercial', function () {
     $organization = $user->organization->fresh();
     expect($organization->is_vat_responsible)->toBeTrue()
         ->and($organization->packaging_cost)->toBe(1500)
-        ->and($organization->payment_fee_fixed)->toBe(900);
+        ->and($organization->payment_fee_fixed)->toBe(900)
+        ->and($organization->bre_b_key)->toBe('@icomez');
 });
 
 it('lista proveedores y crea uno con contactos', function () {

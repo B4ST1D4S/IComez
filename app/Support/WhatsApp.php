@@ -114,6 +114,10 @@ final class WhatsApp
             $lines[] = '📱 Nequi '.$organization->nequi_number;
         }
 
+        if (filled($organization->bre_b_key)) {
+            $lines[] = '🔑 Llave Bre-B '.$organization->bre_b_key;
+        }
+
         return $lines === [] ? null : implode("\n", $lines);
     }
 

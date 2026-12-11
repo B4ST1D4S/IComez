@@ -152,6 +152,8 @@ class CommercialSettings extends Page
                         TextInput::make('bank_account_holder')->label('Titular')->maxLength(120),
                         TextInput::make('bank_account_document')->label('NIT o cédula del titular')->maxLength(30),
                         TextInput::make('nequi_number')->label('Nequi')->tel()->maxLength(15)->placeholder('3001234567'),
+                        TextInput::make('bre_b_key')->label('Llave Bre-B')->maxLength(80)->placeholder('3001234567 o @icomez')
+                            ->helperText('La que registraste en tu banco: celular, cédula, correo o alfanumérica (@...). El cliente puede transferir desde cualquier banco o billetera.'),
                     ]),
 
                 Section::make('Contacto de la tienda')

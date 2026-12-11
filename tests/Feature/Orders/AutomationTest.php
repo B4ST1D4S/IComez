@@ -190,7 +190,7 @@ it('una devolución exige guía o nota', function () {
 });
 
 it('el cliente ve los datos de pago y sube su comprobante; al aprobarlo y entregar, el pedido se completa solo', function () {
-    $user = actingAsRole('admin', ['is_vat_responsible' => true, 'bank_name' => 'Bancolombia', 'bank_account_type' => 'Ahorros', 'bank_account_number' => '123-456789-00', 'nequi_number' => '3001234567']);
+    $user = actingAsRole('admin', ['is_vat_responsible' => true, 'bank_name' => 'Bancolombia', 'bank_account_type' => 'Ahorros', 'bank_account_number' => '123-456789-00', 'nequi_number' => '3001234567', 'bre_b_key' => '@icomez']);
     $order = supplierOrder();
 
     Livewire::test(TrackingStatus::class, ['token' => $order->tracking_token])->assertDontSee('Bancolombia');
@@ -198,7 +198,7 @@ it('el cliente ve los datos de pago y sube su comprobante; al aprobarlo y entreg
     app(ChangeOrderStatus::class)->handle($order, OrderStatus::Confirmed, $user);
 
     Livewire::test(TrackingStatus::class, ['token' => $order->tracking_token])
-        ->assertSee('Bancolombia')->assertSee('Nequi 3001234567')
+        ->assertSee('Bancolombia')->assertSee('Nequi 3001234567')->assertSee('Llave Bre-B @icomez')
         ->set('proof', UploadedFile::fake()->image('comprobante.jpg'))
         ->set('proofReference', 'M123456')
         ->call('submitProof')

@@ -46,13 +46,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $bank_account_holder
  * @property ?string $bank_account_document
  * @property ?string $nequi_number
+ * @property ?string $bre_b_key Llave Bre-B para transferencias inmediatas
  * @property ?array<string, string> $payment_options Medios de pago visibles en la tienda (PaymentOptions)
  */
 #[Fillable([
     'name', 'slug', 'legal_name', 'tax_id', 'email', 'whatsapp_number', 'city', 'address',
     'is_vat_responsible', 'price_rounding', 'payment_fee_percent', 'payment_fee_fixed',
     'packaging_cost', 'other_cost_percent', 'availability_stale_days', 'store_palette', 'allowed_palettes', 'default_commission_rate', 'referral_days', 'auto_reprice_on_cost_increase', 'auto_pause_out_of_stock',
-    'supplier_confirmation_hours', 'bank_name', 'bank_account_type', 'bank_account_number', 'bank_account_holder', 'bank_account_document', 'nequi_number',
+    'supplier_confirmation_hours', 'bank_name', 'bank_account_type', 'bank_account_number', 'bank_account_holder', 'bank_account_document', 'nequi_number', 'bre_b_key',
     'payment_options',
 ])]
 class Organization extends Model
@@ -67,7 +68,7 @@ class Organization extends Model
      */
     protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'referral_days' => 30,
         'auto_reprice_on_cost_increase' => true, 'auto_pause_out_of_stock' => true, 'supplier_confirmation_hours' => 24,
-        'bank_name' => null, 'bank_account_type' => null, 'bank_account_number' => null, 'bank_account_holder' => null, 'bank_account_document' => null, 'nequi_number' => null];
+        'bank_name' => null, 'bank_account_type' => null, 'bank_account_number' => null, 'bank_account_holder' => null, 'bank_account_document' => null, 'nequi_number' => null, 'bre_b_key' => null];
 
     protected function casts(): array
     {
