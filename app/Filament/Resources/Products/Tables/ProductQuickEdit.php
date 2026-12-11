@@ -57,6 +57,23 @@ final class ProductQuickEdit
                 ->options(fn () => CatalogSourceItemResource::categoryOptions())
                 ->placeholder('Sin categoría')->native(false)->searchableOptions()
                 ->extraAttributes(['style' => 'min-width:11rem']),
+            TextInputColumn::make('quick_cost')->label('Costo')->hidden($off)->visible($canSeeCosts)
+                ->type('number')->rules(['nullable', 'integer', 'min:1'])
+                ->state(fn (Product $record) => ($offer = $record->defaultVariant?->costOffer()) === null || $offer->cost_pending ? null : $offer->cost)
+                ->placeholder('Pendiente')
+                ->disabled(fn () => ! (auth()->user()?->can('offers.manage') ?? false))
+                ->updateStateUsing(function (Product $record, $state): void {
+                    $offer = $record->defaultVariant?->costOffer();
+
+                    if ($offer === null || blank($state)) {
+                        return;
+                    }
+
+                    abort_unless(self::user()->can('offers.manage'), 403);
+                    $offer->costChangeSource = 'manual';
+                    $offer->update(['cost' => (int) $state, 'cost_pending' => false]);
+                })
+                ->extraAttributes(['style' => 'width:7rem']),
             TextInputColumn::make('margin_percent')->label('Ganancia %')->hidden($off)->visible($canSeeCosts)
                 ->type('number')->rules(['nullable', 'numeric', 'min:0', 'max:90'])
                 ->state(fn (Product $record) => $record->margin_percent !== null ? rtrim(rtrim($record->margin_percent, '0'), '.') : null)

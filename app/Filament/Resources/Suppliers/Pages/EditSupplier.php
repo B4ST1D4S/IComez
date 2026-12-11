@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Suppliers\Pages;
 
+use App\Filament\Resources\Suppliers\SupplierPriceActions;
 use App\Filament\Resources\Suppliers\SupplierResource;
 use App\Models\Supplier;
 use Filament\Actions\DeleteAction;
@@ -22,6 +23,7 @@ class EditSupplier extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            SupplierPriceActions::requestPrices(),
             DeleteAction::make()->label('Eliminar')
                 ->modalDescription('El proveedor se oculta pero su historial se conserva. Puedes restaurarlo después.'),
             RestoreAction::make(),

@@ -39,8 +39,12 @@ class VariantPricing
             $missing[] = 'Definir la tarifa de IVA del producto o de su categoría.';
         }
 
-        if ($variant->costOffer() === null) {
+        $offer = $variant->costOffer();
+
+        if ($offer === null) {
             $missing[] = 'Registrar al menos una oferta de proveedor activa.';
+        } elseif ($offer->cost_pending) {
+            $missing[] = 'El proveedor aún no ha registrado el costo (pídeselo desde su ficha: «Pedir costos al proveedor»).';
         }
 
         return $missing;

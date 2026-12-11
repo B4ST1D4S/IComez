@@ -8,6 +8,7 @@ use App\Domain\Pricing\VariantPricing;
 use App\Enums\ProductStatus;
 use App\Filament\Resources\Products\ProductBulkActions;
 use App\Filament\Resources\Products\ProductStatusActions;
+use App\Filament\Resources\Suppliers\SupplierPriceActions;
 use App\Filament\Support\Fields;
 use App\Models\Product;
 use App\Models\Supplier;
@@ -61,6 +62,12 @@ class ProductsTable
                         fn (Builder $q, $supplierId) => $q->whereHas('offers', fn (Builder $offers) => $offers->where('supplier_offers.supplier_id', $supplierId)),
                     ))
                     ->visible(fn () => auth()->user()?->can('offers.view_costs')),
+                // Junto con «Proveedor»: lo que falta pedirle a ese proveedor («Pedir costos al proveedor»).
+                Filter::make('cost_pending')->label('Costo pendiente (el proveedor no lo ha registrado)')
+                    ->query(fn (Builder $query) => $query
+                        ->whereHas('offers', fn (Builder $offers) => $offers->where('supplier_offers.is_active', true)->where('supplier_offers.cost_pending', true))
+                        ->whereDoesntHave('offers', fn (Builder $offers) => $offers->where('supplier_offers.is_active', true)->where('supplier_offers.cost_pending', false)))
+                    ->visible(fn () => auth()->user()?->can('offers.view_costs')),
                 Filter::make('pending_margin')->label('Margen pendiente (sin margen propio ni de su categoría)')
                     ->query(fn (Builder $query) => $query
                         ->whereNull('margin_percent')
@@ -82,6 +89,7 @@ class ProductsTable
                 ProductBulkActions::marginTiers(),
                 ProductBulkActions::changeCategory(),
                 ProductBulkActions::exportSelected(),
+                SupplierPriceActions::requestPricesForProducts(),
             ])
             ->emptyStateHeading('Aún no hay productos')
             ->emptyStateDescription('Usa «Nuevo producto» para la carga rápida: foto, nombre, proveedor y costo.');

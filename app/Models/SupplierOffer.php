@@ -30,6 +30,9 @@ use Illuminate\Support\Carbon;
  * @property int $product_variant_id
  * @property ?string $supplier_reference
  * @property int $cost
+ * @property bool $cost_pending El proveedor aún no registra el costo (no se calcula precio ni se publica)
+ * @property ?bool $supplier_available Disponibilidad que marcó el proveedor en IComez
+ * @property ?Carbon $supplier_updated_at
  * @property string $cost_tax_rate
  * @property CostBasis $cost_basis
  * @property int $units_per_basis
@@ -44,8 +47,8 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'supplier_id', 'product_variant_id', 'supplier_reference', 'supplier_product_name',
-    'cost', 'cost_tax_rate', 'cost_basis', 'units_per_basis', 'inbound_cost',
-    'availability_status', 'reported_quantity', 'reference_price', 'availability_updated_at',
+    'cost', 'cost_pending', 'cost_tax_rate', 'cost_basis', 'units_per_basis', 'inbound_cost',
+    'availability_status', 'reported_quantity', 'supplier_available', 'supplier_updated_at', 'reference_price', 'availability_updated_at',
     'lead_time_days', 'warranty', 'notes', 'is_active',
 ])]
 class SupplierOffer extends Model
@@ -63,7 +66,7 @@ class SupplierOffer extends Model
         return 6;
     }
 
-    /** Origen del próximo cambio de costo ("manual", "import" o "sync"); lo fija el importador. */
+    /** Origen del próximo cambio de costo ("manual", "import", "sync" o "supplier"); lo fija quien cambia el costo. */
     public string $costChangeSource = 'manual';
 
     protected static function booted(): void
@@ -96,12 +99,15 @@ class SupplierOffer extends Model
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['cost_basis' => 'unit', 'units_per_basis' => 1, 'inbound_cost' => 0, 'availability_status' => 'pending_confirmation', 'is_active' => true];
+    protected $attributes = ['cost_basis' => 'unit', 'units_per_basis' => 1, 'inbound_cost' => 0, 'availability_status' => 'pending_confirmation', 'is_active' => true, 'cost_pending' => false];
 
     protected function casts(): array
     {
         return [
             'cost' => 'integer',
+            'cost_pending' => 'boolean',
+            'supplier_available' => 'boolean',
+            'supplier_updated_at' => 'datetime',
             'cost_tax_rate' => 'decimal:2',
             'cost_basis' => CostBasis::class,
             'units_per_basis' => 'integer',

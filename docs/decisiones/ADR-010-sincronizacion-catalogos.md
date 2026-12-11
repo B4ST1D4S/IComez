@@ -105,3 +105,24 @@ Al descargar las fotos del proveedor, `ImageOptimizer` las convierte a WebP con 
 - `products.reference` guarda la referencia o modelo (p. ej. «602-A», «A2406-971»). vercatalogo no la envía aparte: su `idref`/`modelo`/`codigos` es un código interno (p. ej. `r73qw5qtfj9`) que sigue en `supplier_offers.supplier_reference` para reconocer el producto en cada sincronización.
 - Al importar, `ProductReference::fromName()` la toma del final del nombre del proveedor (≈94 % de Viral Tech). El nombre no cambia. Si no se reconoce, queda vacía y se escribe a mano en la ficha; la sincronización no la pisa.
 - La migración rellenó la referencia de los productos existentes con la misma regla.
+
+## Catálogos sin precio y costos registrados por el proveedor (2026-12-11)
+
+- **Importar sin precio.** Algunos catálogos (p. ej. Variedades Castaño) no muestran precios: todo llega con `pcia = 0`. Con «Importar aunque no tenga precio» (`catalog_sources.import_without_cost`) el lector acepta esos productos y la oferta queda con `cost_pending = true`. Si la «etiqueta» parece una referencia (sin espacios, con dígitos, no «CONTADO»), se guarda como referencia del producto.
+- **Pendiente bloquea.** Mientras la oferta tenga el costo pendiente, `VariantPricing` no calcula precio ni deja publicar. `costOffer()` prefiere cualquier oferta con costo real. En Productos aparece la pestaña «Costo pendiente».
+- **El proveedor registra sus precios** en una hoja tipo Excel (`App\Livewire\Supplier\PriceSheet`) con costo (obligatorio), precio sugerido al público, disponible sí/no y cantidad. También puede descargar el Excel, llenarlo y subirlo. Hay dos entradas:
+  - un enlace secreto de 7 días sin cuenta (`supplier_price_links`, ruta `/proveedor/precios/{token}`);
+  - su usuario del portal de proveedor (`/portal-proveedor/precios`).
+- **Solo ve y cambia lo suyo.** Las ofertas de otro proveedor se ignoran y nunca ve el precio de venta ni la ganancia. Las reglas de la hoja están en `SupplierPrices`:
+  - el costo debe ser mayor que 0;
+  - el precio sugerido no puede ser menor que el costo;
+  - una fila sin cambios no se guarda.
+- **Revisión.** Cada cambio queda en el historial de costos como «Registrado por el proveedor» y como novedad «Actualizado por el proveedor». El equipo revisa y publica; nada se publica solo.
+- **La sincronización respeta lo que registró el proveedor.** No pisa el costo con un 0, ni el «no disponible» o la cantidad cuando el catálogo no trae esos datos.
+- **«Pedir costos al proveedor»** está en la ficha del proveedor y en la del catálogo. Requiere `offers.manage`. Crea el enlace y ofrece:
+  - enviarlo por WhatsApp al contacto principal;
+  - enviarlo por correo (`SupplierPriceRequest`, en cola);
+  - copiarlo.
+- **Edición rápida.** El equipo con `offers.manage` puede escribir el costo directamente en la columna «Costo» de la tabla de Productos.
+- **Elegir qué productos se le piden** (2026-12-11). En Productos, filtra por «Proveedor» y «Costo pendiente» (o la pestaña «Costo pendiente»), selecciona y usa la acción masiva «Pedir costos al proveedor». El enlace guarda la lista (`supplier_price_links.offer_ids`): el proveedor solo ve, descarga y cambia esos productos. Desde la ficha del proveedor o del catálogo el enlace sigue incluyendo todos sus productos.
+- **La hoja y el Excel muestran la referencia y la categoría** de cada producto (solo lectura).

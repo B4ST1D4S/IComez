@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $provider
  * @property string $url
  * @property string $price_field
+ * @property bool $import_without_cost Importa productos sin precio con costo pendiente (lo registra el proveedor)
  * @property bool $use_reference_price Ganancia = precio detal del proveedor − costo
  * @property ?int $shipping_per_unit Mensajería a sumar al precio de cada producto
  * @property string $cost_tax_rate
@@ -34,7 +35,7 @@ use Illuminate\Support\Carbon;
  * @property ?array<string, int> $last_stats
  * @property-read Supplier $supplier
  */
-#[Fillable(['supplier_id', 'provider', 'url', 'price_field', 'cost_tax_rate', 'use_reference_price', 'shipping_per_unit', 'sync_interval_minutes', 'is_active'])]
+#[Fillable(['supplier_id', 'provider', 'url', 'price_field', 'import_without_cost', 'cost_tax_rate', 'use_reference_price', 'shipping_per_unit', 'sync_interval_minutes', 'is_active'])]
 class CatalogSource extends Model
 {
     /** @use HasFactory<CatalogSourceFactory> */
@@ -61,7 +62,7 @@ class CatalogSource extends Model
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['provider' => 'vercatalogo', 'price_field' => 'pcia', 'cost_tax_rate' => '19.00', 'use_reference_price' => false, 'sync_interval_minutes' => 120, 'is_active' => true];
+    protected $attributes = ['provider' => 'vercatalogo', 'price_field' => 'pcia', 'cost_tax_rate' => '19.00', 'use_reference_price' => false, 'import_without_cost' => false, 'sync_interval_minutes' => 120, 'is_active' => true];
 
     protected function casts(): array
     {
@@ -69,6 +70,7 @@ class CatalogSource extends Model
             'cost_tax_rate' => 'decimal:2',
             'sync_interval_minutes' => 'integer',
             'use_reference_price' => 'boolean',
+            'import_without_cost' => 'boolean',
             'shipping_per_unit' => 'integer',
             'is_active' => 'boolean',
             'last_synced_at' => 'datetime',

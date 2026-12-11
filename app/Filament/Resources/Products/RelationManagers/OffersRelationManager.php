@@ -111,7 +111,7 @@ class OffersRelationManager extends RelationManager
                             '<table style="width:100%;font-size:14px"><tr style="opacity:.6;text-align:left"><th>Fecha</th><th>Antes</th><th>Ahora</th><th>Origen</th><th>Usuario</th></tr>'
                             .$record->costChanges()->with('user')->limit(100)->get()->map(fn (OfferCostChange $change) => '<tr><td>'
                                 .e($change->created_at?->timezone('America/Bogota')->format('d/m/Y g:i a')).'</td><td>'.Fields::cop($change->old_cost).'</td><td><strong>'
-                                .Fields::cop($change->new_cost).'</strong></td><td>'.e(['manual' => 'Manual', 'import' => 'Importación', 'sync' => 'Sincronización'][$change->source] ?? $change->source)
+                                .Fields::cop($change->new_cost).'</strong></td><td>'.e(['manual' => 'Manual', 'import' => 'Importación', 'sync' => 'Sincronización', 'supplier' => 'Registrado por el proveedor'][$change->source] ?? $change->source)
                                 .'</td><td>'.e($change->user_id === null ? 'Sistema' : $change->user->name).'</td></tr>')->implode('')
                             .'</table>'
                         )),

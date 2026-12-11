@@ -121,7 +121,8 @@ class ProductVariant extends Model
 
         return $active
             ->filter(fn (SupplierOffer $offer) => $offer->availability_status->allowsSelling())
-            ->sortBy(fn (SupplierOffer $offer) => $offer->unitCostWithoutTax())
+            // Una oferta con costo pendiente (en 0) no puede ganarle a una con costo real.
+            ->sortBy(fn (SupplierOffer $offer) => [$offer->cost_pending ? 1 : 0, $offer->unitCostWithoutTax()])
             ->first();
     }
 

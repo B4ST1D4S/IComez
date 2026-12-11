@@ -1,0 +1,298 @@
+<?php
+
+use App\Domain\CatalogSync\SupplierPrices;
+use App\Domain\CatalogSync\SyncCatalogSource;
+use App\Domain\CatalogSync\VercatalogoParser;
+use App\Domain\Pricing\VariantPricing;
+use App\Enums\AvailabilityStatus;
+use App\Enums\CatalogChangeType;
+use App\Enums\StoreSectionType;
+use App\Filament\Resources\Products\Pages\ListProducts;
+use App\Filament\Resources\Suppliers\Pages\EditSupplier;
+use App\Livewire\Supplier\PriceSheet;
+use App\Models\CatalogChange;
+use App\Models\CatalogSource;
+use App\Models\CatalogSourceCategory;
+use App\Models\Category;
+use App\Models\OfferCostChange;
+use App\Models\Product;
+use App\Models\StoreSection;
+use App\Models\Supplier;
+use App\Models\SupplierOffer;
+use App\Models\SupplierPriceLink;
+use App\Models\User;
+use App\Notifications\SupplierPriceRequest;
+use App\Support\CurrentOrganization;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
+use Livewire\Livewire;
+
+beforeEach(fn () => Queue::fake());
+
+/**
+ * Catálogo como el de Variedades Castaño: sin precios y con la referencia en «etiqueta».
+ *
+ * @return list<array<string, mixed>>
+ */
+function castanoSample(): array
+{
+    return [
+        ['idref' => 'cast001', 'desccli' => 'COLA DE CABALLO PREMIUM', 'pcia' => 0, 'psia' => 0, 'precioreg' => 0, 'etiqueta' => 'VC-1020',
+            'mostrar_precio' => 0, 'web' => 1, 'categorias' => 'ACCESORIOS', 'custom' => '{"images":[]}'],
+        ['idref' => 'cast002', 'desccli' => 'PEINETA DECORADA', 'pcia' => 0, 'psia' => 0, 'precioreg' => 0, 'etiqueta' => 'CONTADO',
+            'mostrar_precio' => 0, 'web' => 1, 'categorias' => 'ACCESORIOS', 'custom' => '{"images":[]}'],
+    ];
+}
+
+/** Oferta pendiente de costo de un proveedor. */
+function pendingOffer(Supplier $supplier, array $attributes = []): SupplierOffer
+{
+    return SupplierOffer::factory()->create(array_merge(['supplier_id' => $supplier->id, 'cost' => 0, 'cost_pending' => true], $attributes));
+}
+
+it('importa sin precio cuando el catálogo lo permite y toma la referencia de la etiqueta', function () {
+    $parser = app(VercatalogoParser::class);
+
+    expect($parser->parse(castanoSample()))->toBeEmpty();
+
+    $products = $parser->parse(castanoSample(), 'pcia', allowMissingPrice: true);
+
+    expect($products)->toHaveCount(2)
+        ->and($products[0]->hasCost())->toBeFalse()
+        ->and($products[0]->reference)->toBe('VC-1020')
+        ->and($products[1]->reference)->toBeNull();
+});
+
+it('la sincronización deja el costo pendiente y no pisa lo que registró el proveedor', function () {
+    $user = actingAsRole('purchasing');
+    $source = CatalogSource::factory()->create(['import_without_cost' => true]);
+    (new CatalogSourceCategory(['external_name' => 'ACCESORIOS']))->forceFill(['catalog_source_id' => $source->id, 'import_enabled' => true])->save();
+
+    app(SyncCatalogSource::class)->fromJson($source, json_encode(castanoSample()), $user);
+
+    $product = Product::query()->where('reference', 'VC-1020')->sole();
+    $offer = $product->defaultVariant->offers()->sole();
+
+    expect($offer->cost_pending)->toBeTrue()
+        ->and(app(VariantPricing::class)->missingRequirements($product->defaultVariant))->toContain(
+            'El proveedor aún no ha registrado el costo (pídeselo desde su ficha: «Pedir costos al proveedor»).'
+        );
+
+    app(SupplierPrices::class)->record($source->supplier, [$offer->id => ['cost' => '12.000', 'suggested_price' => '25000', 'available' => false, 'quantity' => '']]);
+    app(SyncCatalogSource::class)->fromJson($source, json_encode(castanoSample()), $user);
+    $offer->refresh();
+
+    expect($offer->cost)->toBe(12000)
+        ->and($offer->cost_pending)->toBeFalse()
+        ->and($offer->reference_price)->toBe(25000)
+        ->and($offer->supplier_available)->toBeFalse()
+        ->and($offer->availability_status)->toBe(AvailabilityStatus::OutOfStock);
+});
+
+it('el proveedor solo cambia sus ofertas, se valida cada fila y queda la novedad para revisar', function () {
+    actingAsRole('purchasing');
+    $supplier = Supplier::factory()->create();
+    $source = CatalogSource::factory()->create(['supplier_id' => $supplier->id]);
+    $mine = pendingOffer($supplier, ['catalog_source_id' => $source->id]);
+    $untouched = SupplierOffer::factory()->create(['supplier_id' => $supplier->id, 'cost' => 5000]);
+    $invalid = pendingOffer($supplier);
+    $foreign = SupplierOffer::factory()->create(['cost' => 7000]);
+    $link = SupplierPriceLink::factory()->create(['supplier_id' => $supplier->id]);
+
+    $result = app(SupplierPrices::class)->record($supplier, [
+        $mine->id => ['cost' => '$8.500', 'suggested_price' => '15000', 'available' => true, 'quantity' => '40'],
+        $untouched->id => ['cost' => '5000', 'suggested_price' => '', 'available' => true, 'quantity' => ''],
+        $invalid->id => ['cost' => '9000', 'suggested_price' => '4000', 'available' => true, 'quantity' => ''],
+        $foreign->id => ['cost' => '1', 'suggested_price' => '', 'available' => true, 'quantity' => ''],
+    ], link: $link);
+
+    expect($result['saved'])->toBe(1)
+        ->and($result['errors'])->toHaveCount(1)
+        ->and($result['errors'][0])->toContain('no puede ser menor que tu costo')
+        ->and($mine->fresh()->cost)->toBe(8500)
+        ->and($mine->fresh()->reported_quantity)->toBe(40)
+        ->and($mine->fresh()->supplier_updated_at)->not->toBeNull()
+        ->and($untouched->fresh()->supplier_updated_at)->toBeNull()
+        ->and($invalid->fresh()->cost_pending)->toBeTrue()
+        ->and($foreign->fresh()->cost)->toBe(7000)
+        ->and($link->fresh()->saved_count)->toBe(1)
+        ->and(OfferCostChange::query()->where('supplier_offer_id', $mine->id)->where('new_cost', 8500)->value('source'))->toBe('supplier')
+        ->and(CatalogChange::query()->where('supplier_offer_id', $mine->id)->value('type'))->toBe(CatalogChangeType::SupplierUpdate);
+});
+
+it('el proveedor guarda desde el enlace secreto sin cuenta', function () {
+    actingAsRole('purchasing');
+    $supplier = Supplier::factory()->create();
+    $offer = pendingOffer($supplier);
+    $link = SupplierPriceLink::factory()->create(['supplier_id' => $supplier->id]);
+    auth()->logout();
+
+    $this->get(route('supplier.prices', $link->token))->assertOk()->assertSee($supplier->name);
+
+    Livewire::test(PriceSheet::class, ['token' => $link->token])
+        ->set("rows.{$offer->id}.cost", '10000')
+        ->call('save')
+        ->assertSee('Guardamos 1 productos');
+
+    expect($offer->fresh()->cost)->toBe(10000);
+});
+
+it('el enlace vencido no deja guardar y uno inventado no existe', function () {
+    actingAsRole('purchasing');
+    $link = SupplierPriceLink::factory()->expired()->create();
+    auth()->logout();
+
+    $this->get(route('supplier.prices', $link->token))->assertOk()->assertSee('venció');
+    $this->get(route('supplier.prices', str_repeat('a', 64)))->assertNotFound();
+
+    Livewire::test(PriceSheet::class, ['token' => $link->token])->call('save')->assertForbidden();
+});
+
+it('el proveedor con usuario entra a su hoja desde el portal y otros roles no', function () {
+    actingAsRole('purchasing');
+    $supplier = Supplier::factory()->create();
+    pendingOffer($supplier);
+    $portal = User::factory()->create(['organization_id' => app(CurrentOrganization::class)->id(), 'supplier_id' => $supplier->id]);
+    $portal->assignRole('supplier');
+    $customer = User::factory()->create(['organization_id' => app(CurrentOrganization::class)->id()]);
+    $customer->assignRole('customer');
+
+    $this->actingAs($portal)->get(route('store.supplier-portal.prices'))->assertOk()->assertSee('sin precio');
+    $this->actingAs($customer)->get(route('store.supplier-portal.prices'))->assertRedirect();
+});
+
+it('el proveedor descarga el Excel, lo llena y lo sube', function () {
+    actingAsRole('purchasing');
+    $supplier = Supplier::factory()->create();
+    $offer = pendingOffer($supplier);
+    $link = SupplierPriceLink::factory()->create(['supplier_id' => $supplier->id]);
+    auth()->logout();
+
+    Livewire::test(PriceSheet::class, ['token' => $link->token])->call('download')->assertFileDownloaded();
+
+    $csv = implode(',', SupplierPrices::COLUMNS)."\n{$offer->code},Producto,,Juguetes,\"11.500\",20000,Sí,12\n";
+    $file = UploadedFile::fake()->createWithContent('precios.csv', $csv);
+
+    Livewire::test(PriceSheet::class, ['token' => $link->token])
+        ->set('sheetFile', $file)
+        ->assertSee('Del archivo guardamos 1 productos');
+
+    expect($offer->fresh()->cost)->toBe(11500)
+        ->and($offer->fresh()->reported_quantity)->toBe(12);
+});
+
+it('«Pedir costos al proveedor» crea el enlace y lo envía por correo', function () {
+    Notification::fake();
+    actingAsRole('purchasing');
+    $supplier = Supplier::factory()->create();
+    $supplier->contacts()->create(['name' => 'Ventas', 'email' => 'ventas@castano.test', 'is_primary' => true]);
+
+    Livewire::test(EditSupplier::class, ['record' => $supplier->getRouteKey()])
+        ->callAction('requestSupplierPrices', ['send_email' => true])
+        ->assertNotified();
+
+    $link = SupplierPriceLink::query()->where('supplier_id', $supplier->id)->sole();
+
+    expect($link->expires_at->isFuture())->toBeTrue();
+    Notification::assertSentOnDemand(SupplierPriceRequest::class, fn ($notification, $channels, $notifiable) => $notifiable->routes['mail'] === 'ventas@castano.test');
+});
+
+it('los roles sin permiso no pueden pedir costos al proveedor', function () {
+    $user = actingAsRole('sales');
+    $supplier = Supplier::factory()->create();
+
+    expect(fn () => app(SupplierPrices::class)->createLink($supplier, $user))->toThrow(Exception::class, 'permiso');
+});
+
+it('la pestaña «Costo pendiente» lista solo productos sin costo de ningún proveedor', function () {
+    actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $pending = pendingOffer($supplier);
+    $covered = pendingOffer($supplier);
+    SupplierOffer::factory()->create(['product_variant_id' => $covered->product_variant_id, 'cost' => 3000]);
+
+    Livewire::test(ListProducts::class, ['activeTab' => 'cost_pending'])
+        ->assertCanSeeTableRecords([$pending->variant->product])
+        ->assertCanNotSeeTableRecords([$covered->variant->product]);
+});
+
+it('la hoja muestra la referencia y la categoría del producto', function () {
+    actingAsRole('purchasing');
+    $supplier = Supplier::factory()->create();
+    $offer = pendingOffer($supplier);
+    $category = Category::factory()->create(['name' => 'Juguetes de temporada']);
+    $offer->variant->product->update(['reference' => 'VC-1020', 'category_id' => $category->id]);
+    $link = SupplierPriceLink::factory()->create(['supplier_id' => $supplier->id]);
+    auth()->logout();
+
+    $this->get(route('supplier.prices', $link->token))->assertOk()->assertSee('VC-1020')->assertSee('Juguetes de temporada');
+
+    $row = iterator_to_array(app(SupplierPrices::class)->sheetRows($supplier))[0];
+
+    expect(SupplierPrices::COLUMNS)->toContain('Referencia', 'Categoría')
+        ->and($row[2])->toBe('VC-1020')
+        ->and($row[3])->toBe('Juguetes de temporada');
+});
+
+it('desde Productos se pide costo solo de los productos elegidos y el proveedor solo ve esos', function () {
+    actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $chosen = pendingOffer($supplier);
+    $notChosen = pendingOffer($supplier);
+    $foreign = pendingOffer(Supplier::factory()->create());
+
+    Livewire::test(ListProducts::class)
+        ->callTableBulkAction('requestSupplierPrices', [$chosen->variant->product, $foreign->variant->product], ['supplier_id' => $supplier->id, 'send_email' => false])
+        ->assertNotified();
+
+    $link = SupplierPriceLink::query()->where('supplier_id', $supplier->id)->sole();
+    expect($link->offer_ids)->toBe([$chosen->id]);
+
+    auth()->logout();
+    $this->get(route('supplier.prices', $link->token))->assertOk()
+        ->assertSee($chosen->variant->product->name)
+        ->assertDontSee($notChosen->variant->product->name);
+
+    $result = app(SupplierPrices::class)->record($supplier, [
+        $chosen->id => ['cost' => '9000'],
+        $notChosen->id => ['cost' => '9000'],
+    ], link: $link);
+
+    expect($result['saved'])->toBe(1)
+        ->and($notChosen->fresh()->cost_pending)->toBeTrue();
+});
+
+it('el filtro «Costo pendiente» junto con «Proveedor» deja lo que falta pedirle', function () {
+    actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $pending = pendingOffer($supplier);
+    $priced = SupplierOffer::factory()->create(['supplier_id' => $supplier->id, 'cost' => 4000]);
+    $other = pendingOffer(Supplier::factory()->create());
+
+    Livewire::test(ListProducts::class)
+        ->filterTable('supplier', $supplier->id)
+        ->filterTable('cost_pending')
+        ->assertCanSeeTableRecords([$pending->variant->product])
+        ->assertCanNotSeeTableRecords([$priced->variant->product, $other->variant->product]);
+});
+
+it('destaca una categoría de primera en el menú y en el inicio', function () {
+    storefrontOrganization();
+    Category::factory()->create(['name' => 'Tecnología', 'sort_order' => 1]);
+    $toys = Category::factory()->create(['name' => 'Juguetes', 'sort_order' => 5]);
+
+    $this->artisan('icomez:destacar-categoria', ['nombre' => 'jugueteria'])->assertSuccessful();
+
+    $sections = StoreSection::query()->orderBy('sort_order')->get();
+
+    expect(Category::query()->whereNull('parent_id')->orderBy('sort_order')->first()->id)->toBe($toys->id)
+        ->and($sections->first()->type)->toBe(StoreSectionType::Category)
+        ->and($sections->first()->category_id)->toBe($toys->id)
+        ->and($sections->where('type', StoreSectionType::Hero))->toHaveCount(1);
+
+    $this->artisan('icomez:destacar-categoria', ['nombre' => 'jugueteria'])->assertSuccessful();
+    expect(StoreSection::query()->where('type', StoreSectionType::Category->value)->count())->toBe(1);
+
+    $this->artisan('icomez:destacar-categoria', ['nombre' => 'no-existe'])->assertFailed();
+});

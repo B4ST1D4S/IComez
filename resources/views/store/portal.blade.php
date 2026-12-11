@@ -28,6 +28,23 @@
             @endforeach
         </div>
 
+        @if ($portal === 'supplier' && $user->supplier)
+            @php($pendingPrices = app(\App\Domain\CatalogSync\SupplierPrices::class)->pendingCount($user->supplier))
+            <a href="{{ route('store.supplier-portal.prices') }}" class="card mt-4 flex items-center justify-between gap-4 p-6 transition hover:border-volt-500">
+                <div>
+                    <p class="font-display text-lg font-semibold">Registrar mis precios</p>
+                    <p class="mt-1 text-sm text-ink-500">Costo, precio sugerido y disponibilidad de tus productos, como en una hoja de Excel.</p>
+                </div>
+                <span class="btn-primary shrink-0 py-2.5">
+                    @if ($pendingPrices > 0)
+                        {{ $pendingPrices }} sin precio
+                    @else
+                        Abrir
+                    @endif
+                </span>
+            </a>
+        @endif
+
         <section class="relative isolate keep-dark mt-6 overflow-hidden rounded-[1.75rem] bg-ink-950 p-8 text-white">
             <div class="absolute -top-20 -right-10 -z-10 size-64 rounded-full bg-volt-600/40 blur-[90px]"></div>
             <x-dynamic-component :component="$copy['icon']" class="size-8 text-pulse-400"/>

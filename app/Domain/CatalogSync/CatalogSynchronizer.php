@@ -30,6 +30,8 @@ use Illuminate\Support\Str;
  * - Producto ya conocido → solo se actualizan costo y disponibilidad de la oferta.
  *   Nombre, fotos, descripción y precio de venta nunca se sobrescriben.
  * - Producto que dejó de aparecer → su oferta pasa a «Agotada».
+ * - Catálogo sin precios (opción «importar sin costo») → la oferta queda con costo pendiente;
+ *   el costo, la cantidad y la disponibilidad que registre el proveedor en IComez no se borran.
  *
  * Además (ADR-016) deja cada sincronización registrada, anota las novedades producto por
  * producto y guarda la copia de lo que publica el proveedor (también lo no importado).
@@ -145,7 +147,7 @@ class CatalogSynchronizer
 
         $product = new Product([
             'name' => $name,
-            'reference' => ProductReference::fromName($external->name),
+            'reference' => $external->reference ?? ProductReference::fromName($external->name),
             'slug' => $this->slugs->forProduct($name),
             'category_id' => $categoryId,
             'description' => filled($external->description) ? trim((string) $external->description) : null,
@@ -166,6 +168,7 @@ class CatalogSynchronizer
             'supplier_reference' => $external->externalId,
             'supplier_product_name' => $external->name,
             'cost' => $external->unitCost,
+            'cost_pending' => ! $external->hasCost(),
             'cost_tax_rate' => $source->cost_tax_rate,
             'cost_basis' => CostBasis::Unit,
             'units_per_basis' => 1,
@@ -222,28 +225,35 @@ class CatalogSynchronizer
         $previous = ['reference_price' => $offer->reference_price, 'cost' => $offer->cost];
         $wasOutOfStock = $offer->availability_status === AvailabilityStatus::OutOfStock;
 
+        // Sin precio en el catálogo: se conserva el costo (el que registró el proveedor o el pendiente).
+        $cost = $external->hasCost() ? $external->unitCost : $offer->cost;
+        // Si el catálogo no publica cantidad o precio sugerido, se conserva lo que registró el proveedor.
+        $quantity = $external->reportedQuantity ?? ($offer->supplier_updated_at !== null ? $offer->reported_quantity : null);
+        $isAvailable = $external->isAvailable() && $offer->supplier_available !== false && ($quantity === null || $quantity > 0);
+
         $offer->costChangeSource = 'sync';
         $offer->fill([
-            'cost' => $external->unitCost,
+            'cost' => $cost,
+            'cost_pending' => $offer->cost_pending && ! $external->hasCost(),
             'supplier_product_name' => $external->name,
             'notes' => $external->packInfo,
-            'availability_status' => $external->isAvailable() ? AvailabilityStatus::ReportedAvailable : AvailabilityStatus::OutOfStock,
-            'reported_quantity' => $external->reportedQuantity,
-            'reference_price' => $external->referencePrice,
+            'availability_status' => $isAvailable ? AvailabilityStatus::ReportedAvailable : AvailabilityStatus::OutOfStock,
+            'reported_quantity' => $quantity,
+            'reference_price' => $external->referencePrice ?? ($offer->supplier_updated_at !== null ? $offer->reference_price : null),
         ]);
 
         if ($offer->isDirty('cost')) {
             $result->costChanged++;
-            $this->note($external->unitCost > $oldCost ? CatalogChangeType::CostUp : CatalogChangeType::CostDown, $external, $offer, $oldCost, $external->unitCost);
+            $this->note($cost > $oldCost ? CatalogChangeType::CostUp : CatalogChangeType::CostDown, $external, $offer, $oldCost, $cost);
         }
 
         if ($offer->isDirty('availability_status')) {
             $offer->availability_updated_at = now();
 
-            if ($wasOutOfStock && $external->isAvailable()) {
+            if ($wasOutOfStock && $isAvailable) {
                 $result->backInStock++;
                 $this->note(CatalogChangeType::BackInStock, $external, $offer);
-            } elseif (! $external->isAvailable()) {
+            } elseif (! $isAvailable) {
                 $result->markedOutOfStock++;
                 $this->note(CatalogChangeType::OutOfStock, $external, $offer);
             }

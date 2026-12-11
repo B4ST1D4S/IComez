@@ -17,6 +17,7 @@ use App\Livewire\Store\Catalog;
 use App\Livewire\Store\Checkout;
 use App\Livewire\Store\CourierDeliveries;
 use App\Livewire\Store\DiscoverFeed;
+use App\Livewire\Supplier\PriceSheet;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -62,6 +63,7 @@ Route::name('store.')->middleware(TrackStoreVisit::class)->group(function (): vo
     Route::get('/portal-vendedor/pedidos/exportar', [SellerPortalController::class, 'export'])->middleware(['auth', 'portal:seller', 'throttle:10,1'])->name('seller-portal.export');
     Route::livewire('/portal-mensajero', CourierDeliveries::class)->middleware(['auth', 'portal:courier'])->name('courier-portal');
     Route::get('/portal-proveedor', [AccountController::class, 'supplierPortal'])->middleware(['auth', 'portal:supplier'])->name('supplier-portal');
+    Route::livewire('/portal-proveedor/precios', PriceSheet::class)->middleware(['auth', 'portal:supplier'])->name('supplier-portal.prices');
 });
 
 // Recuperación de contraseña (nombres estándar de Laravel para el correo de restablecimiento).
@@ -73,3 +75,6 @@ Route::post('/restablecer-contrasena', [AuthController::class, 'resetPassword'])
 // Confirmación de existencias del proveedor por enlace secreto (ADR-018), sin cuenta.
 Route::get('/proveedor/confirmar/{token}', [SupplierConfirmationController::class, 'show'])->middleware('throttle:30,1')->name('supplier.confirmation');
 Route::post('/proveedor/confirmar/{token}', [SupplierConfirmationController::class, 'respond'])->middleware('throttle:10,1')->name('supplier.confirmation.respond');
+
+// Hoja de precios del proveedor por enlace secreto (ADR-010), sin cuenta.
+Route::livewire('/proveedor/precios/{token}', PriceSheet::class)->middleware('throttle:30,1')->name('supplier.prices');

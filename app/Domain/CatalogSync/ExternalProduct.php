@@ -15,6 +15,7 @@ final readonly class ExternalProduct
      * @param  ?int  $referencePrice  Precio al público que sugiere el proveedor (Treinta: «Detal»); solo referencia interna.
      * @param  ?string  $description  Descripción del proveedor para el producto nuevo.
      * @param  ?string  $fingerprint  Huella de lo que muestra la lista (Treinta): si no cambia, no se abre la ficha.
+     * @param  ?string  $reference  Referencia o modelo que el proveedor publica aparte del nombre (p. ej. «HK-17PRO»).
      */
     public function __construct(
         public string $externalId,
@@ -28,7 +29,14 @@ final readonly class ExternalProduct
         public ?int $referencePrice = null,
         public ?string $description = null,
         public ?string $fingerprint = null,
+        public ?string $reference = null,
     ) {}
+
+    /** El proveedor no publicó precio: se importa con costo pendiente (lo registra él en IComez). */
+    public function hasCost(): bool
+    {
+        return $this->unitCost > 0;
+    }
 
     /** Se puede vender: visible y, si publica cantidad, con existencias. */
     public function isAvailable(): bool

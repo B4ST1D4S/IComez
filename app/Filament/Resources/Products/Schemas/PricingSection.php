@@ -158,7 +158,7 @@ final class PricingSection
         }
 
         $changes = OfferCostChange::query()->where('supplier_offer_id', $offer->id)->latest('created_at')->latest('id')->limit(5)->get();
-        $sources = ['manual' => 'manual', 'import' => 'importación', 'sync' => 'sincronización'];
+        $sources = ['manual' => 'manual', 'import' => 'importación', 'sync' => 'sincronización', 'supplier' => 'registrado por el proveedor'];
         $html = '<p style="margin-top:14px;font-weight:600;font-size:13px">Historial del precio de compra</p><ul style="margin-top:4px;font-size:12px;opacity:.8">';
 
         foreach ($changes as $change) {

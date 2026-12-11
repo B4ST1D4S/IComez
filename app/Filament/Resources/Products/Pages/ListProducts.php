@@ -48,6 +48,9 @@ class ListProducts extends ListRecords
         $withoutCategory = fn (Builder $query) => $query->whereNull('category_id');
         $imported = fn (Builder $query) => $query->where('status', ProductStatus::Imported->value);
         $withoutPrice = fn (Builder $query) => $query->whereDoesntHave('defaultVariant', fn (Builder $variant) => $variant->whereNotNull('price'));
+        // Importados sin costo: esperan a que el proveedor lo registre («Pedir costos al proveedor»).
+        $costPending = fn (Builder $query) => $query->whereHas('defaultVariant.offers', fn (Builder $offer) => $offer->where('is_active', true)->where('cost_pending', true))
+            ->whereDoesntHave('defaultVariant.offers', fn (Builder $offer) => $offer->where('is_active', true)->where('cost_pending', false));
 
         return [
             'all' => Tab::make('Todos'),
@@ -55,6 +58,7 @@ class ListProducts extends ListRecords
             'imported' => Tab::make('Importados por revisar')->modifyQueryUsing($imported)->badge($count($imported)),
             'without_category' => Tab::make('Sin categoría')->modifyQueryUsing($withoutCategory)->badge($count($withoutCategory))->badgeColor('warning'),
             'without_price' => Tab::make('Sin precio')->modifyQueryUsing($withoutPrice)->badge($count($withoutPrice))->badgeColor('danger'),
+            'cost_pending' => Tab::make('Costo pendiente')->modifyQueryUsing($costPending)->badge($count($costPending))->badgeColor('warning'),
         ];
     }
 }

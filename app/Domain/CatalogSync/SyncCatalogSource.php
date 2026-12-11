@@ -51,7 +51,7 @@ class SyncCatalogSource
 
             $records = $this->client->fetch($source);
 
-            return $this->runAutopilot($this->synchronizer->sync($source, $this->parser->parse($records, $source->price_field), user: $user));
+            return $this->runAutopilot($this->synchronizer->sync($source, $this->parser->parse($records, $source->price_field, $source->import_without_cost), user: $user));
         } catch (CatalogSyncException $exception) {
             $this->recordFailure($source, $exception);
 
@@ -76,7 +76,7 @@ class SyncCatalogSource
             throw new CatalogSyncException('El archivo no es una lista de productos de vercatalogo en formato JSON.');
         }
 
-        return $this->runAutopilot($this->synchronizer->sync($source, $this->parser->parse($data, $source->price_field), $isComplete, $user));
+        return $this->runAutopilot($this->synchronizer->sync($source, $this->parser->parse($data, $source->price_field, $source->import_without_cost), $isComplete, $user));
     }
 
     /** Aplica las reglas automáticas sobre lo que cambió (ADR-018). */

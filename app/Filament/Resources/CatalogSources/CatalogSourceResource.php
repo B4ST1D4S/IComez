@@ -79,6 +79,9 @@ class CatalogSourceResource extends Resource
                         ->visible(fn (Get $get) => $get('provider') === CatalogSource::PROVIDER_TREINTA),
                     Select::make('price_field')->label('¿Qué precio del catálogo es tu costo?')->options(CatalogSource::PRICE_FIELDS)->required()->native(false)->default('pcia')
                         ->visible(fn (Get $get) => $get('provider') !== CatalogSource::PROVIDER_TREINTA),
+                    Toggle::make('import_without_cost')->label('Importar aunque no tenga precio')->default(false)->inline(false)
+                        ->helperText('Para catálogos que no muestran precios: los productos llegan con «Costo pendiente» y no se pueden publicar hasta que el proveedor registre su costo («Pedir costos al proveedor»).')
+                        ->visible(fn (Get $get) => $get('provider') !== CatalogSource::PROVIDER_TREINTA),
                     Fields::taxRate('cost_tax_rate', 'IVA que te cobra el proveedor sobre ese precio')->required()->default('19.00')
                         ->helperText('El precio del catálogo es sin IVA; aquí indicas cuánto IVA te factura.'),
                     Select::make('sync_interval_minutes')->label('Sincronizar cada')->required()->native(false)->default(120)

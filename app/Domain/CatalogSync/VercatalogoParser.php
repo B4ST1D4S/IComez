@@ -2,11 +2,14 @@
 
 namespace App\Domain\CatalogSync;
 
+use App\Domain\Catalog\ProductReference;
 use App\Models\CatalogSourceCategory;
 
 /**
  * Convierte la respuesta de productos de vercatalogo.com en ExternalProduct.
- * Ignora registros incompletos (sin referencia, nombre o precio) en vez de fallar.
+ * Ignora registros incompletos (sin referencia, nombre o precio) en vez de fallar. Si el
+ * catálogo se importa sin costo (el proveedor no publica precios), el precio en 0 se acepta
+ * y el producto llega con costo pendiente.
  */
 class VercatalogoParser
 {
@@ -17,7 +20,7 @@ class VercatalogoParser
      * @param  array<mixed>  $records
      * @return list<ExternalProduct>
      */
-    public function parse(array $records, string $priceField = 'pcia'): array
+    public function parse(array $records, string $priceField = 'pcia', bool $allowMissingPrice = false): array
     {
         $products = [];
 
@@ -26,7 +29,7 @@ class VercatalogoParser
                 continue;
             }
 
-            $product = $this->parseRecord($record, $priceField);
+            $product = $this->parseRecord($record, $priceField, $allowMissingPrice);
 
             if ($product !== null) {
                 $products[$product->externalId] = $product;
@@ -37,13 +40,14 @@ class VercatalogoParser
     }
 
     /** @param array<string, mixed> $record */
-    private function parseRecord(array $record, string $priceField): ?ExternalProduct
+    private function parseRecord(array $record, string $priceField, bool $allowMissingPrice): ?ExternalProduct
     {
         $externalId = trim((string) ($record['idref'] ?? ''));
         $name = $this->cleanText((string) ($record['desccli'] ?? $record['descint'] ?? ''));
         $price = $record[$priceField] ?? null;
+        $hasPrice = is_numeric($price) && (float) $price > 0;
 
-        if ($externalId === '' || $name === '' || ! is_numeric($price) || (float) $price <= 0) {
+        if ($externalId === '' || $name === '' || (! $hasPrice && ! $allowMissingPrice)) {
             return null;
         }
 
@@ -56,10 +60,11 @@ class VercatalogoParser
             externalId: mb_substr($externalId, 0, 100),
             name: mb_substr($name, 0, 250),
             category: $category !== '' ? mb_strtoupper($category) : CatalogSourceCategory::UNCATEGORIZED,
-            unitCost: (int) round((float) $price),
+            unitCost: $hasPrice ? (int) round((float) $price) : 0,
             packInfo: $this->cleanText((string) ($custom['description'] ?? '')) ?: null,
             imageUrls: $this->images($record, $custom),
-            isVisible: (int) ($record['web'] ?? 1) > 0 && (int) ($record['mostrar_precio'] ?? 1) === 1,
+            isVisible: (int) ($record['web'] ?? 1) > 0 && ($allowMissingPrice || (int) ($record['mostrar_precio'] ?? 1) === 1),
+            reference: $this->reference((string) ($record['etiqueta'] ?? '')),
         );
     }
 
@@ -87,6 +92,21 @@ class VercatalogoParser
         });
 
         return array_slice(array_values(array_unique($valid)), 0, 8);
+    }
+
+    /**
+     * Algunos proveedores usan la etiqueta para la referencia («HK-17PRO»); otros, para el
+     * precio de contado («CONTADO 50000»). Solo se toma si parece una referencia.
+     */
+    private function reference(string $label): ?string
+    {
+        $label = $this->cleanText($label);
+
+        if ($label === '' || str_contains($label, ' ') || stripos($label, 'contado') !== false || mb_strlen($label) > ProductReference::MAX_LENGTH) {
+            return null;
+        }
+
+        return preg_match('/\d/u', $label) === 1 && preg_match('/^\d+$/u', $label) !== 1 ? $label : null;
     }
 
     private function cleanText(string $value): string

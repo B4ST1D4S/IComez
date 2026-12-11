@@ -8,7 +8,8 @@ use Filament\Support\Contracts\HasLabel;
 use Filament\Support\Icons\Heroicon;
 
 /**
- * Novedad detectada al sincronizar el catálogo de un proveedor (ADR-016).
+ * Novedad detectada al sincronizar el catálogo de un proveedor (ADR-016), o registrada por
+ * el propio proveedor en IComez (costo, precio sugerido, disponibilidad o cantidad).
  */
 enum CatalogChangeType: string implements HasColor, HasIcon, HasLabel
 {
@@ -18,6 +19,7 @@ enum CatalogChangeType: string implements HasColor, HasIcon, HasLabel
     case CostDown = 'cost_down';
     case OutOfStock = 'out_of_stock';
     case BackInStock = 'back_in_stock';
+    case SupplierUpdate = 'supplier_update';
 
     public function getLabel(): string
     {
@@ -28,6 +30,7 @@ enum CatalogChangeType: string implements HasColor, HasIcon, HasLabel
             self::CostDown => 'Bajó el costo',
             self::OutOfStock => 'Agotado',
             self::BackInStock => 'Volvió a estar disponible',
+            self::SupplierUpdate => 'Actualizado por el proveedor',
         };
     }
 
@@ -38,6 +41,7 @@ enum CatalogChangeType: string implements HasColor, HasIcon, HasLabel
             self::Discovered => 'info',
             self::CostUp, self::OutOfStock => 'danger',
             self::CostDown, self::BackInStock => 'success',
+            self::SupplierUpdate => 'warning',
         };
     }
 
@@ -50,6 +54,7 @@ enum CatalogChangeType: string implements HasColor, HasIcon, HasLabel
             self::CostDown => Heroicon::OutlinedArrowTrendingDown,
             self::OutOfStock => Heroicon::OutlinedNoSymbol,
             self::BackInStock => Heroicon::OutlinedCheckCircle,
+            self::SupplierUpdate => Heroicon::OutlinedPencilSquare,
         };
     }
 
