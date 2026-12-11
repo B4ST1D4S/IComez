@@ -56,6 +56,29 @@ class StoreDeals
             ->values();
     }
 
+    /**
+     * Productos del recuadro de la portada Black Friday: las mayores ofertas; con temporada
+     * activa, primero las ofertas de la temporada y, si no hay, los productos de temporada.
+     *
+     * @param  Collection<int, Product>  $heroProducts  Ya vienen con la temporada primero
+     * @return Collection<int, Product>
+     */
+    public function showcase(Collection $heroProducts, int $limit = 4): Collection
+    {
+        $deals = $this->topDeals($limit);
+
+        if ($this->storefront->seasonCategoryIds() === []) {
+            return $deals->isNotEmpty() ? $deals : $heroProducts->take($limit);
+        }
+
+        $seasonDeals = $this->dealsQuery()->whereIn('products.category_id', $this->storefront->seasonCategoryIds())->get()
+            ->sortByDesc(fn (Product $product) => $this->discountOf($product));
+        $seasonProducts = $heroProducts->filter(fn (Product $product) => $this->storefront->isSeasonProduct($product));
+
+        return $seasonDeals->merge($seasonProducts)->merge($deals)->merge($heroProducts)
+            ->unique('id')->take($limit)->values();
+    }
+
     public function discountOf(Product $product): int
     {
         $price = $product->storePrice();

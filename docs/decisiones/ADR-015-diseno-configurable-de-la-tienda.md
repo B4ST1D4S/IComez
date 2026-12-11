@@ -51,3 +51,7 @@
 - Los productos de la categoría de temporada y de sus subcategorías tienen peso 0,35 y los destacados 0,7, así que tienden a salir antes, pero intercalados con los de las demás categorías.
 - La categoría de temporada también queda primera en la fila de categorías. La página de inicio (portada, banners) no se toca.
 - La primera versión del comando ponía una sección de la categoría encima de la portada. La versión actual la quita si sigue de primera.
+- En el inicio, la temporada solo cambia **qué productos** salen, nunca las secciones ni su orden:
+  - **Portada:** el recuadro de productos (Black Friday incluido) pone primero las ofertas de temporada y, si no hay, los productos de temporada; después, las demás ofertas.
+  - **«Lo más pedido»:** primero lo más pedido de la temporada, completado con sus destacados y novedades.
+  - **«Destacados»:** primero los destacados de la temporada.

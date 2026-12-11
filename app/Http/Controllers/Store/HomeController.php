@@ -18,7 +18,8 @@ class HomeController extends Controller
         return view('store.home', [
             'sections' => $sections->forHome(),
             'categories' => $storefront->navigationCategories(),
-            'heroProducts' => $storefront->productQuery()->orderByDesc('is_featured')->latest('published_at')->limit(4)->get(),
+            // Con temporada activa (p. ej. Juguetes), la portada muestra primero esos productos.
+            'heroProducts' => $storefront->seasonFirst($storefront->productQuery())->orderByDesc('is_featured')->latest('published_at')->limit(4)->get(),
         ]);
     }
 }

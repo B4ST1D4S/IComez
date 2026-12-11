@@ -8,8 +8,7 @@
     $deals = app(\App\Support\StoreDeals::class);
     $maxDiscount = $deals->maxDiscountPercent();
     $endsAt = $deals->endsAt();
-    $topDeals = $deals->topDeals(4);
-    $showcase = $topDeals->isNotEmpty() ? $topDeals : $heroProducts->take(4);
+    $showcase = $deals->showcase($heroProducts, 4);
     $star = $showcase->first();
     $others = $showcase->slice(1, 3);
 @endphp

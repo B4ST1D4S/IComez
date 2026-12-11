@@ -79,16 +79,42 @@ class StoreSections
 
         return match ($section->type) {
             StoreSectionType::NewArrivals => $query->latest('published_at')->limit($limit)->get(),
-            StoreSectionType::Featured => $query->where('is_featured', true)->latest('published_at')->limit($limit)->get(),
+            StoreSectionType::Featured => $this->storefront->seasonFirst($query->where('is_featured', true))->latest('published_at')->limit($limit)->get(),
             StoreSectionType::OnSale => $query->whereHas('variants', fn (Builder $variants) => $variants->where('is_active', true)
                 ->whereNotNull('price')->whereColumn('compare_at_price', '>', 'price'))->latest('published_at')->limit($limit)->get(),
             StoreSectionType::Category => $section->category === null ? new Collection : $query
                 ->whereIn('category_id', $this->storefront->categoryTreeIds($section->category))
                 ->latest('published_at')->limit($limit)->get(),
             StoreSectionType::Manual => $this->inOrder($query, $section->product_ids ?? [], $limit),
-            StoreSectionType::Trending => $this->trending($query, $limit),
+            StoreSectionType::Trending => $this->trendingWithSeason($query, $limit),
             default => new Collection,
         };
+    }
+
+    /**
+     * «Lo más pedido» con temporada activa: primero lo más pedido de la temporada (y, si
+     * faltan, sus destacados y novedades); después, lo más pedido del resto.
+     *
+     * @param  Builder<Product>  $query
+     * @return Collection<int, Product>
+     */
+    private function trendingWithSeason(Builder $query, int $limit): Collection
+    {
+        $seasonIds = $this->storefront->seasonCategoryIds();
+
+        if ($seasonIds === []) {
+            return $this->trending($query, $limit);
+        }
+
+        $season = $this->trending((clone $query)->whereIn('products.category_id', $seasonIds), $limit);
+
+        if ($season->count() >= $limit) {
+            return $season;
+        }
+
+        $rest = $this->trending((clone $query)->whereNotIn('products.id', $season->modelKeys()), $limit - $season->count());
+
+        return $season->merge($rest)->values();
     }
 
     /**

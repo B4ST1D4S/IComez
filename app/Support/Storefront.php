@@ -17,6 +17,9 @@ class Storefront
     /** @var Collection<int, Category>|null */
     private ?Collection $categories = null;
 
+    /** @var ?list<int> */
+    private ?array $seasonIds = null;
+
     public function organization(): ?Organization
     {
         return app(CurrentOrganization::class)->get();
@@ -28,6 +31,38 @@ class Storefront
         $id = $this->organization()?->season_category_id;
 
         return $id === null ? null : Category::query()->active()->find($id);
+    }
+
+    /**
+     * Ids de la categoría de temporada y sus subcategorías (vacío si no hay temporada).
+     *
+     * @return list<int>
+     */
+    public function seasonCategoryIds(): array
+    {
+        return $this->seasonIds ??= ($season = $this->seasonCategory()) === null ? [] : $this->categoryTreeIds($season);
+    }
+
+    /**
+     * Pone primero los productos de temporada (antes de cualquier otro orden de la consulta).
+     *
+     * @param  Builder<Product>  $query
+     * @return Builder<Product>
+     */
+    public function seasonFirst(Builder $query): Builder
+    {
+        $ids = $this->seasonCategoryIds();
+
+        if ($ids === []) {
+            return $query;
+        }
+
+        return $query->orderByRaw('case when products.category_id in ('.implode(',', array_fill(0, count($ids), '?')).') then 0 else 1 end', $ids);
+    }
+
+    public function isSeasonProduct(Product $product): bool
+    {
+        return in_array($product->category_id, $this->seasonCategoryIds(), true);
     }
 
     public function whatsappNumber(): ?string

@@ -6,6 +6,8 @@ use App\Models\Category;
 use App\Models\Organization;
 use App\Models\StoreSection;
 use App\Support\CurrentOrganization;
+use App\Support\StoreDeals;
+use App\Support\Storefront;
 use App\Support\StoreSections;
 use Livewire\Livewire;
 
@@ -73,4 +75,45 @@ it('una sección de la categoría que el administrador puso más abajo no se toc
     $this->artisan('icomez:destacar-categoria', ['nombre' => 'juguetes'])->assertSuccessful();
 
     expect(StoreSection::query()->where('type', StoreSectionType::Category->value)->exists())->toBeTrue();
+});
+
+it('con temporada, la portada y «Lo más pedido» muestran primero sus productos sin cambiar las secciones', function () {
+    $toys = Category::factory()->create(['name' => 'Juguetes']);
+    $home = Category::factory()->create(['name' => 'Hogar']);
+    $featuredHome = sellableVariant(productAttributes: ['name' => 'Licuadora destacada', 'category_id' => $home->id, 'is_featured' => true]);
+    $toy = sellableVariant(productAttributes: ['name' => 'Carro a control', 'category_id' => $toys->id, 'published_at' => now()->subMonth()]);
+    $hero = StoreSection::query()->create(['type' => StoreSectionType::Hero, 'sort_order' => 10]);
+    $trending = StoreSection::query()->create(['type' => StoreSectionType::Trending, 'sort_order' => 20, 'item_limit' => 2]);
+
+    $before = app(StoreSections::class)->products($trending);
+    expect($before->first()->id)->toBe($featuredHome->product_id);
+
+    app(CurrentOrganization::class)->get()->update(['season_category_id' => $toys->id]);
+    app()->forgetInstance(Storefront::class);
+    app()->forgetInstance(StoreSections::class);
+
+    expect(app(StoreSections::class)->products($trending)->pluck('id')->all())->toBe([$toy->product_id, $featuredHome->product_id]);
+
+    $this->get(route('store.home'))->assertOk()->assertSeeInOrder(['Carro a control', 'Licuadora destacada']);
+    expect(StoreSection::query()->orderBy('sort_order')->pluck('id')->all())->toBe([$hero->id, $trending->id]);
+});
+
+it('el recuadro de la portada Black Friday pone primero la temporada aunque haya ofertas de otras categorías', function () {
+    $toys = Category::factory()->create(['name' => 'Juguetes']);
+    $deal = sellableVariant(productAttributes: ['name' => 'Secador en oferta']);
+    $deal->forceFill(['compare_at_price' => 200_000])->save();
+    $toy = sellableVariant(productAttributes: ['name' => 'Muñeca', 'category_id' => $toys->id]);
+
+    $hero = fn () => app(Storefront::class)->seasonFirst(app(Storefront::class)->productQuery())->latest('published_at')->limit(4)->get();
+
+    expect(app(StoreDeals::class)->showcase($hero())->first()->id)->toBe($deal->product_id);
+
+    app(CurrentOrganization::class)->get()->update(['season_category_id' => $toys->id]);
+    app()->forgetInstance(Storefront::class);
+    app()->forgetInstance(StoreDeals::class);
+
+    $showcase = app(StoreDeals::class)->showcase($hero());
+
+    expect($showcase->first()->id)->toBe($toy->product_id)
+        ->and($showcase->pluck('id'))->toContain($deal->product_id);
 });
