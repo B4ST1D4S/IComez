@@ -34,6 +34,14 @@ class Catalog extends Component
         'mayor-precio' => 'Mayor precio',
     ];
 
+    /**
+     * En la mezcla de «Todo», cuánto se adelantan los productos de temporada y los
+     * destacados (menor = más al principio; 1 = sin ventaja).
+     */
+    public const SEASON_WEIGHT = '0.35';
+
+    public const FEATURED_WEIGHT = '0.7';
+
     #[Locked]
     public ?string $categorySlug = null;
 
@@ -139,10 +147,11 @@ class Catalog extends Component
             $query->where('status', 'published');
         }
 
-        match ($this->sort) {
-            'nuevos' => $query->latest('published_at'),
-            'menor-precio' => $query->orderBy($priceSubquery),
-            'mayor-precio' => $query->orderByDesc($priceSubquery),
+        match (true) {
+            $this->sort === 'nuevos' => $query->latest('published_at'),
+            $this->sort === 'menor-precio' => $query->orderBy($priceSubquery),
+            $this->sort === 'mayor-precio' => $query->orderByDesc($priceSubquery),
+            $this->showsMix($search) => $this->mixed($query),
             default => $query->orderByDesc('is_featured')->latest('published_at'),
         };
 
@@ -164,6 +173,35 @@ class Catalog extends Component
         return view('livewire.store.catalog')
             ->title($title)
             ->layoutData(['title' => $title, 'description' => $description]);
+    }
+
+    /** «Todo» sin búsqueda ni filtros: los productos van mezclados entre categorías. */
+    private function showsMix(string $search): bool
+    {
+        return $this->categorySlug === null && $search === '' && $this->brand === ''
+            && $this->minPrice === null && $this->maxPrice === null;
+    }
+
+    /**
+     * Mezcla al azar estable durante el día (las páginas no repiten ni saltan productos).
+     * Los de la categoría de temporada (y sus subcategorías) y los destacados tienden a
+     * salir primero, pero siempre intercalados con las demás categorías.
+     *
+     * @param  Builder<Product>  $query
+     */
+    private function mixed(Builder $query): void
+    {
+        $storefront = app(Storefront::class);
+        $season = $storefront->seasonCategory();
+        $seasonIds = $season === null ? [0] : $storefront->categoryTreeIds($season);
+        $placeholders = implode(',', array_fill(0, count($seasonIds), '?'));
+
+        $query->orderByRaw(
+            '(abs(hashtext(products.id::text || ?)::bigint) % 1000)::numeric'
+            ." * (case when products.category_id in ({$placeholders}) then ".self::SEASON_WEIGHT.' else 1 end)'
+            .' * (case when products.is_featured then '.self::FEATURED_WEIGHT.' else 1 end)',
+            [':'.now()->toDateString(), ...$seasonIds],
+        );
     }
 
     /** @return Builder<Product> */

@@ -22,6 +22,14 @@ class Storefront
         return app(CurrentOrganization::class)->get();
     }
 
+    /** Categoría de temporada (sus productos salen más al principio en «Todo»), si está activa. */
+    public function seasonCategory(): ?Category
+    {
+        $id = $this->organization()?->season_category_id;
+
+        return $id === null ? null : Category::query()->active()->find($id);
+    }
+
     public function whatsappNumber(): ?string
     {
         return $this->organization()?->whatsapp_number;

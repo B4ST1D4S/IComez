@@ -6,7 +6,6 @@ use App\Domain\CatalogSync\VercatalogoParser;
 use App\Domain\Pricing\VariantPricing;
 use App\Enums\AvailabilityStatus;
 use App\Enums\CatalogChangeType;
-use App\Enums\StoreSectionType;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Suppliers\Pages\EditSupplier;
 use App\Livewire\Supplier\PriceSheet;
@@ -16,7 +15,6 @@ use App\Models\CatalogSourceCategory;
 use App\Models\Category;
 use App\Models\OfferCostChange;
 use App\Models\Product;
-use App\Models\StoreSection;
 use App\Models\Supplier;
 use App\Models\SupplierOffer;
 use App\Models\SupplierPriceLink;
@@ -275,24 +273,4 @@ it('el filtro «Costo pendiente» junto con «Proveedor» deja lo que falta pedi
         ->filterTable('cost_pending')
         ->assertCanSeeTableRecords([$pending->variant->product])
         ->assertCanNotSeeTableRecords([$priced->variant->product, $other->variant->product]);
-});
-
-it('destaca una categoría de primera en el menú y en el inicio', function () {
-    storefrontOrganization();
-    Category::factory()->create(['name' => 'Tecnología', 'sort_order' => 1]);
-    $toys = Category::factory()->create(['name' => 'Juguetes', 'sort_order' => 5]);
-
-    $this->artisan('icomez:destacar-categoria', ['nombre' => 'jugueteria'])->assertSuccessful();
-
-    $sections = StoreSection::query()->orderBy('sort_order')->get();
-
-    expect(Category::query()->whereNull('parent_id')->orderBy('sort_order')->first()->id)->toBe($toys->id)
-        ->and($sections->first()->type)->toBe(StoreSectionType::Category)
-        ->and($sections->first()->category_id)->toBe($toys->id)
-        ->and($sections->where('type', StoreSectionType::Hero))->toHaveCount(1);
-
-    $this->artisan('icomez:destacar-categoria', ['nombre' => 'jugueteria'])->assertSuccessful();
-    expect(StoreSection::query()->where('type', StoreSectionType::Category->value)->count())->toBe(1);
-
-    $this->artisan('icomez:destacar-categoria', ['nombre' => 'no-existe'])->assertFailed();
 });

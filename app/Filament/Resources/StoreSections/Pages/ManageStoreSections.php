@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\StoreSections\Pages;
 
+use App\Domain\Storefront\Actions\SetSeasonCategory;
 use App\Domain\Storefront\StorefrontRuleException;
 use App\Domain\Storefront\StoreThemes;
 use App\Enums\StorePalette;
 use App\Enums\StoreTheme;
 use App\Filament\Resources\StoreSections\StoreSectionResource;
+use App\Models\Category;
 use App\Models\Organization;
 use App\Models\StoreSection;
 use App\Models\StoreThemeVersion;
@@ -14,6 +16,7 @@ use App\Models\User;
 use App\Support\CurrentOrganization;
 use App\Support\SocialSettings;
 use App\Support\StoreAppearance;
+use App\Support\Storefront;
 use App\Support\StoreSections;
 use Closure;
 use Filament\Actions\Action;
@@ -69,6 +72,27 @@ class ManageStoreSections extends ManageRecords
                     }
 
                     Notification::make()->success()->title('Inicio sugerido cargado')->send();
+                }),
+            Action::make('season')
+                ->label(fn () => 'Temporada'.(($season = app(Storefront::class)->seasonCategory()) !== null ? ': '.$season->name : ''))
+                ->icon(Heroicon::OutlinedGift)
+                ->color('gray')
+                ->visible(fn () => $this->user()->can('themes.customize'))
+                ->modalHeading('Categoría de temporada')
+                ->modalDescription('En «Todo» los productos salen mezclados al azar entre categorías (cambia cada día). Los de la categoría de temporada salen más al principio, intercalados con los demás. Además queda primera en la fila de categorías. La página de inicio no cambia.')
+                ->fillForm(fn (): array => ['season_category_id' => $this->organization()->season_category_id])
+                ->schema([
+                    Select::make('season_category_id')->label('Categoría de temporada')->placeholder('Ninguna (mezcla sin preferencia)')
+                        ->options(fn () => Category::query()->active()->roots()->orderBy('name')->pluck('name', 'id'))
+                        ->searchable(),
+                ])
+                ->action(function (array $data): void {
+                    abort_unless($this->user()->can('themes.customize'), 403);
+
+                    $category = filled($data['season_category_id'] ?? null) ? Category::query()->active()->find($data['season_category_id']) : null;
+                    app(SetSeasonCategory::class)->handle($this->organization(), $category);
+
+                    Notification::make()->success()->title($category !== null ? "Temporada: {$category->name}" : 'Sin categoría de temporada')->send();
                 }),
             Action::make('preview')->label('Ver la tienda')->icon(Heroicon::OutlinedEye)->color('gray')
                 ->url(route('store.home'), shouldOpenInNewTab: true),

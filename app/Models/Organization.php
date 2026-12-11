@@ -47,13 +47,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $bank_account_document
  * @property ?string $nequi_number
  * @property ?string $bre_b_key Llave Bre-B para transferencias inmediatas
+ * @property ?int $season_category_id Categoría de temporada: sus productos salen más al principio en «Todo»
  * @property ?array<string, string> $payment_options Medios de pago visibles en la tienda (PaymentOptions)
  */
 #[Fillable([
     'name', 'slug', 'legal_name', 'tax_id', 'email', 'whatsapp_number', 'city', 'address',
     'is_vat_responsible', 'price_rounding', 'payment_fee_percent', 'payment_fee_fixed',
     'packaging_cost', 'other_cost_percent', 'availability_stale_days', 'store_palette', 'allowed_palettes', 'default_commission_rate', 'referral_days', 'auto_reprice_on_cost_increase', 'auto_pause_out_of_stock',
-    'supplier_confirmation_hours', 'bank_name', 'bank_account_type', 'bank_account_number', 'bank_account_holder', 'bank_account_document', 'nequi_number', 'bre_b_key',
+    'supplier_confirmation_hours', 'bank_name', 'bank_account_type', 'bank_account_number', 'bank_account_holder', 'bank_account_document', 'nequi_number', 'bre_b_key', 'season_category_id',
     'payment_options',
 ])]
 class Organization extends Model

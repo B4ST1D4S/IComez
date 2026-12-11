@@ -43,3 +43,11 @@
 - A pedido del usuario se unieron «Inicio de la tienda» y «Apariencia de la tienda»: estilo, paleta de colores, botones sociales y secciones del inicio quedan en una sola página (`ManageStoreSections`, misma dirección `/admin/inicio-tienda`).
 - La paleta se edita con el botón «Paleta: …» junto al estilo (acción `paletteSettings`, permiso `storefront.manage`); guarda con `StoreAppearance::saveOrganizationPalettes`.
 - `/admin/apariencia-tienda` ya no sale en el menú y redirige al módulo unificado. Copia previa: `c:\proyect\respaldos\IComez-2026-12-02-antes-de-unir-apariencia`.
+
+## Categoría de temporada en «Todo» (2026-12-11)
+
+- `organizations.season_category_id` guarda la categoría de temporada (p. ej. Juguetes en diciembre). Se cambia en Diseño de la tienda → «Temporada» o con `php artisan icomez:destacar-categoria jugueteria` (`--quitar` la quita). Ambos usan `SetSeasonCategory`.
+- En «Todo» (`/tienda`, sin búsqueda ni filtros, orden «Destacados») los productos salen mezclados al azar entre categorías. La mezcla cambia cada día y es estable entre páginas: `hashtext(id || fecha)`.
+- Los productos de la categoría de temporada y de sus subcategorías tienen peso 0,35 y los destacados 0,7, así que tienden a salir antes, pero intercalados con los de las demás categorías.
+- La categoría de temporada también queda primera en la fila de categorías. La página de inicio (portada, banners) no se toca.
+- La primera versión del comando ponía una sección de la categoría encima de la portada. La versión actual la quita si sigue de primera.
