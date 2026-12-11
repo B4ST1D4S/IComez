@@ -67,7 +67,18 @@
                                 <td class="px-3 py-2">
                                     <div class="flex items-center gap-3">
                                         @if ($image = $product?->primaryImage())
-                                            <img src="{{ $image->url() }}" alt="" class="size-12 shrink-0 rounded-lg bg-white object-contain" loading="lazy">
+                                            {{-- Como en Productos: vista ampliada al pasar el cursor o tocar la foto. --}}
+                                            <div class="shrink-0" x-data="{ open: false }">
+                                                <img src="{{ $image->url() }}" alt="" class="size-12 cursor-zoom-in rounded-lg bg-white object-contain" loading="lazy"
+                                                     x-on:mouseenter="open = true" x-on:mouseleave="open = false" x-on:click.stop="open = ! open" x-on:click.outside="open = false">
+                                                <template x-teleport="body">
+                                                    <div x-show="open" x-transition.opacity style="display: none" class="pointer-events-none fixed inset-0 z-[60]">
+                                                        <div class="absolute left-1/2 top-1/2 size-[min(420px,85vw)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-black/10 bg-white p-3 shadow-2xl">
+                                                            <img src="{{ $image->url() }}" alt="{{ $product->name }}" class="size-full rounded-2xl object-contain">
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                            </div>
                                         @else
                                             <span class="size-12 shrink-0 rounded-lg bg-ink-100"></span>
                                         @endif
