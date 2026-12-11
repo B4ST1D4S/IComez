@@ -26,3 +26,11 @@ Ejemplo: compra $29.000, sin IVA, margen 30 % → **$41.429**.
 - **Precio de compra:** `supplier_offers.cost`. Cada cambio va a `offer_cost_changes`, con anterior, nuevo, origen (manual, importación o sincronización), usuario y fecha. Se ve en la ficha y en «Ofertas › Historial».
 - **Precio publicado:** cada cambio va a `variant_price_changes`, con el motivo.
 - La sincronización con el proveedor sigue actualizando el precio de compra. Un cambio manual del costo se reemplaza en la siguiente sincronización.
+
+## Ganancia por rangos de costo (2026-12-11)
+
+- Acción masiva en Productos: a cada producto le pone el % de ganancia (sobre el precio de venta) del rango en que cae su costo por unidad, guarda ese % en el producto y le aplica el precio sugerido. Opcionalmente publica.
+- Rangos recomendados (editables en la ventana): desde $0 → 62 %, $5.000 → 58 %, $10.000 → 56 %, $20.000 → 52 %, $50.000 → 45 %, $100.000 → 38 %, $200.000 → 35 %. Se definieron para Viral Tech tomando como referencia lo que gana New Barber por rango y dejando espacio para domicilio incluido.
+- Escalón protegido (activo por defecto): un producto justo por encima de un límite sube su % lo necesario para no quedar más barato que el precio más alto del rango anterior.
+- Si la publicación falla (p. ej. sin categoría), el precio igual queda puesto. Más de 25 productos se procesan en segundo plano (fila «priority»).
+- El % queda en el producto: se corrige a mano en su ficha cuando haga falta.

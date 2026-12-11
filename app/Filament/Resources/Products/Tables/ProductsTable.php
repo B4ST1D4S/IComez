@@ -79,6 +79,7 @@ class ProductsTable
                 ProductStatusActions::publishWithSuggestedPrice(),
                 BulkActionGroup::make(ProductStatusActions::bulk())->label('Cambiar estado'),
                 ProductQuickEdit::bulkEdit(),
+                ProductBulkActions::marginTiers(),
                 ProductBulkActions::changeCategory(),
                 ProductBulkActions::exportSelected(),
             ])

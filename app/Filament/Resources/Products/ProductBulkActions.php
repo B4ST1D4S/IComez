@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\Products;
 
+use App\Domain\Catalog\Actions\ApplyMarginTiers;
 use App\Domain\Catalog\Actions\BulkUpdateProducts;
 use App\Domain\Catalog\CatalogRuleException;
 use App\Filament\Resources\Products\Tables\ProductsTable;
+use App\Jobs\ApplyMarginTiersJob;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
@@ -12,7 +14,10 @@ use App\Support\Spreadsheet;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
@@ -50,6 +55,87 @@ final class ProductBulkActions
                 }
 
                 Notification::make()->success()->title("Categoría cambiada en {$changed} productos")->send();
+            })
+            ->deselectRecordsAfterCompletion();
+    }
+
+    /** Hasta cuántos productos se aplican al instante; más que eso va a segundo plano. */
+    public const MARGIN_TIERS_NOW_LIMIT = 25;
+
+    /**
+     * Ganancia por rangos de costo: % según el costo de cada producto, precio sugerido y,
+     * si se pide, publicación. Los rangos vienen llenos con la recomendación y se pueden editar.
+     */
+    public static function marginTiers(): BulkAction
+    {
+        return BulkAction::make('marginTiers')
+            ->label('Ganancia por rangos de costo')
+            ->icon(Heroicon::OutlinedChartBar)
+            ->color('success')
+            ->visible(function (): bool {
+                $user = auth()->user();
+
+                return $user instanceof User && $user->can('products.update') && $user->can('prices.update');
+            })
+            ->modalHeading('Ganancia por rangos de costo')
+            ->modalDescription(fn () => 'A cada producto le pone el % de su rango de costo (sobre el precio de venta) y el precio sugerido. Redondeo actual: '
+                .self::user()->organization->price_rounding->getLabel().' (se cambia en Configuración comercial). Después puedes ajustar cualquier producto en su ficha.')
+            ->schema([
+                Repeater::make('tiers')->label('Rangos')
+                    ->default(ApplyMarginTiers::DEFAULT_TIERS)
+                    ->schema([
+                        TextInput::make('from')->label('Costo desde ($)')->numeric()->minValue(0)->required(),
+                        TextInput::make('percent')->label('Ganancia %')->numeric()->minValue(1)->maxValue(95)->required()->suffix('%'),
+                    ])
+                    ->columns(2)
+                    ->reorderable(false)
+                    ->addActionLabel('Agregar rango')
+                    ->minItems(1),
+                Toggle::make('protect_steps')->label('Escalón protegido')->default(true)
+                    ->helperText('Un producto nunca queda más barato que uno de menor costo del rango anterior.'),
+                Toggle::make('publish')->label('Publicar de una vez')->default(false)
+                    ->helperText('Solo los que cumplan lo necesario para publicar (foto, categoría…). Los demás quedan con precio, sin publicar.'),
+            ])
+            ->action(function (Collection $records, array $data): void {
+                $products = $records->whereInstanceOf(Product::class);
+                $user = self::user();
+                $protect = (bool) ($data['protect_steps'] ?? true);
+                $publish = (bool) ($data['publish'] ?? false);
+
+                try {
+                    $tiers = ApplyMarginTiers::normalizeTiers(array_values((array) $data['tiers']));
+
+                    if ($products->count() > self::MARGIN_TIERS_NOW_LIMIT) {
+                        if (! $user->can('products.update') || ! $user->can('prices.update')) {
+                            throw new CatalogRuleException('No tienes permiso para cambiar la ganancia y los precios.');
+                        }
+
+                        ApplyMarginTiersJob::dispatch($products->modelKeys(), $tiers, $user->id, $protect, $publish);
+                        Notification::make()->success()
+                            ->title("Aplicando la ganancia a {$products->count()} productos")
+                            ->body('Se hace en segundo plano y tarda unos minutos. Recarga la página para ver los precios.')
+                            ->send();
+
+                        return;
+                    }
+
+                    $result = app(ApplyMarginTiers::class)->handle($products, $tiers, $user, $protect, $publish);
+                } catch (CatalogRuleException $exception) {
+                    Notification::make()->danger()->title($exception->getMessage())->send();
+
+                    return;
+                }
+
+                $failed = $result['failed'];
+                Notification::make()
+                    ->status($failed === [] ? 'success' : 'warning')
+                    ->title("Ganancia aplicada a {$result['priced']} productos".($publish ? " · {$result['published']} publicados" : ''))
+                    ->body(collect([
+                        $result['protected'] > 0 ? "{$result['protected']} con escalón protegido." : null,
+                        $failed === [] ? null : 'No se pudo con '.count($failed).":\n".implode("\n", array_slice($failed, 0, 6)),
+                    ])->filter()->implode("\n"))
+                    ->when($failed !== [], fn (Notification $notification) => $notification->persistent())
+                    ->send();
             })
             ->deselectRecordsAfterCompletion();
     }
