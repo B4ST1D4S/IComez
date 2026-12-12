@@ -3,7 +3,7 @@
     @php($sellable = $selected?->isSellable() ?? false)
 
     <div class="flex items-end gap-3">
-        <p class="font-display text-3xl font-semibold sm:text-4xl tracking-tight text-ink-950">{{ \App\Support\Money::format($selected?->price) }}</p>
+        <p class="font-display text-3xl font-semibold sm:text-4xl tracking-tight text-ink-950">{{ \App\Support\Money::format($selected?->price) }}@if ($selected)<x-store.price-note :product="$selected->product" :variant="$selected"/>@endif</p>
         @if ($selected?->compare_at_price && $selected->compare_at_price > $selected->price)
             <p class="pb-1 text-lg text-ink-400 line-through">{{ \App\Support\Money::format($selected->compare_at_price) }}</p>
             <span class="mb-1.5 rounded-full bg-ink-900 px-2.5 py-1 text-xs font-semibold text-ink-50">-{{ (int) round(100 - ($selected->price * 100 / $selected->compare_at_price)) }}% · Ahorras {{ \App\Support\Money::format($selected->compare_at_price - $selected->price) }}</span>

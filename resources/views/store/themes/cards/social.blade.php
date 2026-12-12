@@ -79,7 +79,7 @@
         <p class="sc-handle">{{ '@'.\Illuminate\Support\Str::slug($product->brand?->name ?? 'icomez', '') }}</p>
         <h3 class="sc-name"><a href="{{ $product->storeUrl() }}" wire:navigate>{{ $product->name }}</a></h3>
         <p class="sc-price">
-            @if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}
+            @if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
             @if ($compareAt)<s>{{ \App\Support\Money::format($compareAt) }}</s>@endif
         </p>
         @include('store.themes.cards._actions', ['buyClass' => 'sc-buy', 'plusClass' => 'sc-plus', 'optionClass' => 'sc-buy', 'wrapClass' => 'sc-actions'])

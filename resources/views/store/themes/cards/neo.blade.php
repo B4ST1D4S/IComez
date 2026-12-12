@@ -12,7 +12,7 @@
     <div class="nc-overlay">
         <h3 class="nc-name"><a href="{{ $product->storeUrl() }}" wire:navigate class="after:absolute after:inset-0">{{ $product->name }}</a></h3>
         <p class="nc-price">
-            @if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}
+            @if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
             @if ($compareAt)<s>{{ \App\Support\Money::format($compareAt) }}</s>@endif
         </p>
         @include('store.themes.cards._actions', ['buyClass' => 'nc-buy', 'plusClass' => 'nc-plus', 'optionClass' => 'nc-buy'])

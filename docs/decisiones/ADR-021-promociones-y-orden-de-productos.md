@@ -61,3 +61,8 @@
 ## Pendiente (no pedido aún)
 - Cupones de descuento en el pago.
 - Promoción por categoría completa sin seleccionar: hoy se filtra por categoría y se seleccionan todos.
+
+## Precio por unidad y costo visible para administradores (2026-12-12)
+
+- Junto a cada precio de venta de la tienda (tarjetas de todos los temas, «Descubre» y ficha) se muestra **«c/u»**: los precios son por unidad.
+- El componente `x-store.price-note` muestra además, como marca de agua, el **costo por unidad del proveedor** (`unitCostWithoutTax` de la oferta de costo). Solo se calcula e imprime en el HTML si `User::canSeeCostsInStore()` lo permite: usuario activo con rol **Administrador** o **Super administrador**, con permiso `offers.view_costs`, y de la misma organización del producto (el super administrador ve todas). Otros roles con permiso de costos en el panel (Operaciones, Compras, Inventario) **no** lo ven en la tienda. La tienda no guarda páginas en caché, así que el costo nunca se sirve a otro visitante.

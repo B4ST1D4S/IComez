@@ -97,7 +97,7 @@
                     @if ($product->brand)<p class="dc-brand">{{ $product->brand->name }}</p>@endif
                     <h2 class="dc-name"><a href="{{ $product->storeUrl() }}" wire:navigate>{{ $product->name }}</a></h2>
                     <p class="dc-price">
-                        {{ \App\Support\Money::format($price) }}
+                        {{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
                         @if ($compareAt)<s>{{ \App\Support\Money::format($compareAt) }}</s>@endif
                     </p>
                     <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" compact/>

@@ -51,7 +51,7 @@
         <p class="bf-label">{{ $isDeal ? 'Black Friday' : 'Disponible' }}</p>
         <h3 class="bf-name"><a href="{{ $product->storeUrl() }}" wire:navigate class="after:absolute after:inset-0">{{ $product->name }}</a></h3>
         @if ($compareAt)<p class="bf-before">{{ \App\Support\Money::format($compareAt) }}</p>@endif
-        <p class="bf-price">@if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}</p>
+        <p class="bf-price">@if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/></p>
         @if ($saving > 0)<p class="bf-saving">Ahorras {{ \App\Support\Money::format($saving) }}</p>@endif
         @include('store.themes.cards._actions', ['buyClass' => 'bf-buy', 'plusClass' => 'bf-plus', 'optionClass' => 'bf-buy w-full justify-center', 'buyLabel' => '¡Lo quiero!', 'wrapClass' => 'bf-actions'])
     </div>

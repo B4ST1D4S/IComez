@@ -15,7 +15,7 @@
         <h3 class="pm-name"><a href="{{ $product->storeUrl() }}" wire:navigate class="after:absolute after:inset-0">{{ $product->name }}</a></h3>
         <p class="pm-price">
             @if ($compareAt)<s>{{ \App\Support\Money::format($compareAt) }}</s>@endif
-            @if ($hasRange)desde @endif{{ \App\Support\Money::format($price) }}
+            @if ($hasRange)desde @endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
         </p>
         @include('store.themes.cards._actions', ['buyClass' => 'pm-buy', 'plusClass' => 'pm-plus', 'optionClass' => 'pm-link', 'buyLabel' => 'Lo quiero', 'plusLabel' => 'Añadir', 'wrapClass' => 'pm-actions'])
     </div>

@@ -68,7 +68,7 @@
                     <p class="text-xs text-ink-400 line-through">{{ \App\Support\Money::format($compareAt) }}</p>
                 @endif
                 <p class="st-price font-display text-base font-semibold tracking-tight text-ink-950 sm:text-lg">
-                    @if ($product->storeVariants()->pluck('price')->unique()->count() > 1)<span class="text-xs font-normal text-ink-500">desde </span>@endif{{ \App\Support\Money::format($price) }}
+                    @if ($product->storeVariants()->pluck('price')->unique()->count() > 1)<span class="text-xs font-normal text-ink-500">desde </span>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
                 </p>
             </div>
             <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" compact class="relative z-10"/>

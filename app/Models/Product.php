@@ -198,10 +198,16 @@ class Product extends Model
     /** Precio «desde» para tarjetas: el menor entre las variantes vendibles (o todas si ninguna lo es). */
     public function storePrice(): ?int
     {
+        return $this->storePriceVariant()?->price;
+    }
+
+    /** Variante que define el precio «desde» de la tarjeta. */
+    public function storePriceVariant(): ?ProductVariant
+    {
         $variants = $this->storeVariants();
         $sellable = $variants->filter(fn (ProductVariant $variant) => $variant->isSellable());
 
-        return ($sellable->isNotEmpty() ? $sellable : $variants)->min('price');
+        return ($sellable->isNotEmpty() ? $sellable : $variants)->sortBy('price')->first();
     }
 
     /** Precio «antes» de la variante más barata, si tiene promoción. */

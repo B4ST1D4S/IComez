@@ -13,7 +13,7 @@
         @if ($compareAt)
             <p class="mg-before">Antes: <s>{{ \App\Support\Money::format($compareAt) }}</s></p>
         @endif
-        <p class="mg-price">@if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}</p>
+        <p class="mg-price">@if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/></p>
         @if ($saving > 0)
             <p class="mg-saving">Ahorras {{ \App\Support\Money::format($saving) }}</p>
         @endif

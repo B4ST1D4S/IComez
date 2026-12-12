@@ -145,6 +145,20 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return $this->roles->pluck('name')->contains(fn (string $role) => Permissions::isStaffRole($role));
     }
 
+    /**
+     * Ver el costo del proveedor junto al precio en la tienda: solo Administrador o
+     * Super administrador activos, con permiso de costos y de la misma organización del producto.
+     */
+    public function canSeeCostsInStore(Product $product): bool
+    {
+        if (! $this->is_active || ! $this->hasAnyRole(['admin', Permissions::SUPER_ADMIN])) {
+            return false;
+        }
+
+        return $this->can('offers.view_costs')
+            && ($this->hasRole(Permissions::SUPER_ADMIN) || $this->organization_id === $product->organization_id);
+    }
+
     /** Portal al que pertenece: customer | seller | supplier | null (personal). */
     public function portal(): ?string
     {
