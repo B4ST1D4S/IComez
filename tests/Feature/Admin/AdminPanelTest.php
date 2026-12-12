@@ -167,6 +167,21 @@ it('renderiza el listado de productos y categorías', function () {
     Livewire::test(ManageCategories::class)->assertOk();
 });
 
+it('las tablas del panel recuerdan registros por página y búsqueda al recargar', function () {
+    actingAsRole('admin');
+    Product::factory()->create(['name' => 'Lonchera plegable']);
+    Product::factory()->create(['name' => 'Micrófono']);
+
+    Livewire::test(ListProducts::class)
+        ->set('tableRecordsPerPage', 1000)
+        ->searchTable('Lonchera');
+
+    Livewire::test(ListProducts::class)
+        ->assertSet('tableRecordsPerPage', 1000)
+        ->assertSet('tableSearch', 'Lonchera')
+        ->assertCountTableRecords(1);
+});
+
 it('el menú de usuario del panel ofrece la paleta de colores y la guarda en la cuenta', function () {
     $admin = withMfa(actingAsRole('admin'));
 

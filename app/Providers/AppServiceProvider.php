@@ -51,8 +51,12 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
-        // Tablas del panel: hasta 300 registros por página para revisar catálogos grandes.
-        Table::configureUsing(fn (Table $table) => $table->paginationPageOptions([10, 25, 50, 100, 200, 300]));
+        // Tablas del panel: hasta 1000 registros por página para revisar catálogos grandes, y
+        // filtros, búsqueda, orden, columnas y registros por página se recuerdan en la sesión
+        // (no se pierden al recargar ni al volver a la lista).
+        Table::configureUsing(fn (Table $table) => $table
+            ->paginationPageOptions([10, 25, 50, 100, 200, 300, 500, 800, 1000])
+            ->persistInSession());
 
         Password::defaults(fn () => $this->app->isProduction()
             ? Password::min(12)->mixedCase()->numbers()->uncompromised()
