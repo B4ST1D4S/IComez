@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * Variante vendible (SKU). Las ofertas de proveedor, el precio publicado y el stock
@@ -27,6 +28,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $is_active
  * @property ?int $price
  * @property ?int $compare_at_price
+ * @property ?string $promotion_percent % de descuento de la promoción
+ * @property ?Carbon $promotion_starts_at
+ * @property ?Carbon $promotion_ends_at
+ * @property ?int $promotion_regular_price Precio normal mientras la promoción está activa
  * @property int $own_stock
  * @property int $reserved_stock
  * @property ?int $preferred_offer_id
@@ -57,9 +62,19 @@ class ProductVariant extends Model
             'is_active' => 'boolean',
             'price' => 'integer',
             'compare_at_price' => 'integer',
+            'promotion_percent' => 'decimal:4',
+            'promotion_starts_at' => 'datetime',
+            'promotion_ends_at' => 'datetime',
+            'promotion_regular_price' => 'integer',
             'own_stock' => 'integer',
             'reserved_stock' => 'integer',
         ];
+    }
+
+    /** La promoción ya bajó el precio (no solo está programada). */
+    public function hasActivePromotion(): bool
+    {
+        return $this->promotion_regular_price !== null;
     }
 
     /** @return BelongsTo<Product, $this> */

@@ -118,6 +118,12 @@ class CatalogAutopilot
 
         DB::transaction(function () use ($product, &$changed): void {
             foreach ($product->variants->where('is_active', true)->whereNotNull('price') as $variant) {
+                // En promoción el precio está bajo el mínimo a propósito (ADR-021); al terminar
+                // vuelve al precio normal, o al mínimo si el costo subió.
+                if ($variant->hasActivePromotion()) {
+                    continue;
+                }
+
                 $variant->setRelation('product', $product);
 
                 try {

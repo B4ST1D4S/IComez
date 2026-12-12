@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Products\Tables;
 
+use App\Domain\Analytics\Period;
+use App\Domain\Catalog\ProductPromotions;
 use App\Domain\Pricing\InvalidPricingException;
 use App\Domain\Pricing\PriceBreakdown;
 use App\Domain\Pricing\VariantPricing;
@@ -14,11 +16,14 @@ use App\Models\Product;
 use App\Models\Supplier;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Grid;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\Indicator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Filters\TrashedFilter;
@@ -47,8 +52,8 @@ class ProductsTable
                     ->description(fn (Product $record) => $record->code.($record->reference ? ' · Ref. '.$record->reference : '').($record->category ? ' · '.$record->category->name : '')),
                 ...array_map(fn (TextColumn $column) => $column->hidden(fn ($livewire) => ProductQuickEdit::isOn($livewire)), self::pricingColumns()),
                 TextColumn::make('status')->label('Estado')->badge()->sortable(),
-                TextColumn::make('brand.name')->label('Marca')->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('is_featured')->label('Destacado')->boolean()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('brand.name')->label('Marca')->sortable()->toggleable(isToggledHiddenByDefault: true),
+                IconColumn::make('is_featured')->label('Destacado')->boolean()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')->label('Actualizado')->since()->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -75,6 +80,32 @@ class ProductsTable
                         ->where(fn (Builder $q) => $q->whereNull('category_id')->orWhereHas('category', fn (Builder $category) => $category
                             ->whereNull('margin_percent')
                             ->where(fn (Builder $parent) => $parent->whereNull('parent_id')->orWhereHas('parent', fn (Builder $p) => $p->whereNull('margin_percent')))))),
+                Filter::make('price_range')
+                    ->schema([
+                        Grid::make(2)->schema([
+                            TextInput::make('from')->label('Precio desde')->numeric()->minValue(0)->prefix('$'),
+                            TextInput::make('until')->label('Precio hasta')->numeric()->minValue(0)->prefix('$'),
+                        ]),
+                    ])
+                    ->query(fn (Builder $query, array $data) => $query
+                        ->when(filled($data['from'] ?? null) || filled($data['until'] ?? null), fn (Builder $q) => $q->whereHas('defaultVariant', fn (Builder $variant) => $variant
+                            ->when(filled($data['from'] ?? null), fn (Builder $v) => $v->where('price', '>=', (int) $data['from']))
+                            ->when(filled($data['until'] ?? null), fn (Builder $v) => $v->where('price', '<=', (int) $data['until'])))))
+                    ->indicateUsing(function (array $data): array {
+                        $indicators = [];
+
+                        if (filled($data['from'] ?? null)) {
+                            $indicators[] = Indicator::make('Precio desde '.Fields::cop((int) $data['from']))->removeField('from');
+                        }
+
+                        if (filled($data['until'] ?? null)) {
+                            $indicators[] = Indicator::make('Precio hasta '.Fields::cop((int) $data['until']))->removeField('until');
+                        }
+
+                        return $indicators;
+                    }),
+                Filter::make('on_promotion')->label('En promoción')
+                    ->query(fn (Builder $query) => $query->whereHas('variants', fn (Builder $variant) => $variant->whereNotNull('promotion_percent'))),
                 TernaryFilter::make('is_featured')->label('Destacado'),
                 TrashedFilter::make(),
             ])
@@ -86,6 +117,8 @@ class ProductsTable
                 ProductStatusActions::publishWithSuggestedPrice(),
                 BulkActionGroup::make(ProductStatusActions::bulk())->label('Cambiar estado'),
                 ProductQuickEdit::bulkEdit(),
+                ProductBulkActions::promote(),
+                ProductBulkActions::removePromotion(),
                 ProductBulkActions::marginTiers(),
                 ProductBulkActions::changeCategory(),
                 ProductBulkActions::exportSelected(),
@@ -109,6 +142,7 @@ class ProductsTable
 
         return [
             TextColumn::make('purchase_cost')->label('Costo')->alignEnd()->visible($canSeeCosts)
+                ->sortable(query: fn (Builder $query, string $direction) => self::orderBy($query, self::costOfferColumn('so.cost'), $direction))
                 ->state(fn (Product $record) => $offer($record)?->cost)
                 ->formatStateUsing(fn ($state) => Fields::cop($state))->placeholder('—')
                 ->description(function (Product $record) use ($offer, $percent): ?string {
@@ -125,6 +159,7 @@ class ProductsTable
                 })
                 ->tooltip(fn (Product $record) => $offer($record)?->supplier->name),
             TextColumn::make('profit_rule')->label('Ganancia')->alignEnd()->visible($canSeeCosts)
+                ->sortable(query: fn (Builder $query, string $direction) => self::orderBy($query, self::MARGIN_PERCENT_SQL, $direction))
                 ->state(fn (Product $record) => $record->margin_amount !== null ? Fields::cop($record->margin_amount).' fijos' : $percent($record->resolvedMarginPercent()))
                 ->placeholder('Sin definir')
                 ->color(fn (Product $record) => $record->hasMarginDefined() ? null : 'warning')
@@ -134,11 +169,18 @@ class ProductsTable
                     return $breakdown === null ? null : Fields::cop($breakdown->analyze($breakdown->minimumPrice)['profit']).' por unidad';
                 }),
             TextColumn::make('defaultVariant.price')->label('Precio')->alignEnd()->weight(FontWeight::Bold)
+                ->sortable(query: fn (Builder $query, string $direction) => self::orderBy($query, self::PRICE_SQL, $direction))
                 ->formatStateUsing(fn ($state) => Fields::cop($state))->placeholder('Sin precio')
-                ->color(fn (Product $record) => $canSeeCosts() && $record->defaultVariant?->price !== null && self::breakdown($record)?->isBelowMinimum($record->defaultVariant->price) ? 'danger' : null)
+                ->color(fn (Product $record) => match (true) {
+                    $record->defaultVariant?->hasActivePromotion() ?? false => 'danger',
+                    $canSeeCosts() && $record->defaultVariant?->price !== null && self::breakdown($record)?->isBelowMinimum($record->defaultVariant->price) => 'danger',
+                    default => null,
+                })
                 ->description(function (Product $record) use ($canSeeCosts, $offer): ?string {
+                    $promotion = self::promotionLabel($record);
+
                     if (! $canSeeCosts()) {
-                        return null;
+                        return $promotion;
                     }
 
                     $suggested = self::breakdown($record)?->minimumPrice;
@@ -146,11 +188,13 @@ class ProductsTable
                     $supplierRetail = $offer($record)?->reference_price;
 
                     return collect([
+                        $promotion,
                         $suggested === null || $suggested === $record->defaultVariant?->price ? null : 'sugerido '.Fields::cop($suggested),
                         $supplierRetail ? 'detal proveedor '.Fields::cop($supplierRetail) : null,
                     ])->filter()->implode(' · ') ?: null;
                 }),
             TextColumn::make('real_margin')->label('Margen')->alignCenter()->badge()->visible($canSeeCosts)
+                ->sortable(query: fn (Builder $query, string $direction) => self::orderBy($query, '('.self::PRICE_SQL.' - '.self::costOfferColumn('so.cost').')::numeric / nullif('.self::PRICE_SQL.', 0)', $direction))
                 ->state(function (Product $record): ?string {
                     $price = $record->defaultVariant?->price;
                     $breakdown = self::breakdown($record);
@@ -165,8 +209,51 @@ class ProductsTable
                 })
                 ->placeholder('—'),
             TextColumn::make('supplier_name')->label('Proveedor')->toggleable(isToggledHiddenByDefault: true)->visible($canSeeCosts)
+                ->sortable(query: fn (Builder $query, string $direction) => self::orderBy($query, self::costOfferColumn('sup.name'), $direction))
                 ->state(fn (Product $record) => $offer($record)?->supplier->name)->placeholder('—'),
         ];
+    }
+
+    /** Precio de la variante predeterminada (para ordenar). */
+    private const PRICE_SQL = '(select pv.price from product_variants pv where pv.product_id = products.id and pv.is_default = true limit 1)';
+
+    /** Ganancia % propia, de la categoría o de su categoría padre (para ordenar). */
+    private const MARGIN_PERCENT_SQL = 'coalesce(products.margin_percent, (select coalesce(c.margin_percent, cp.margin_percent) from categories c left join categories cp on cp.id = c.parent_id where c.id = products.category_id))';
+
+    /**
+     * Columna de la oferta de costo de la variante predeterminada, igual que costOffer():
+     * la preferida si está activa; si no, la activa con costo real más barata.
+     */
+    private static function costOfferColumn(string $column): string
+    {
+        return "(select {$column} from supplier_offers so join product_variants pv on pv.id = so.product_variant_id join suppliers sup on sup.id = so.supplier_id"
+            .' where pv.product_id = products.id and pv.is_default = true and so.is_active = true'
+            .' order by (so.id = pv.preferred_offer_id) desc nulls last, so.cost_pending asc, so.cost asc limit 1)';
+    }
+
+    /** Ordena por una expresión SQL fija; los vacíos siempre al final. */
+    private static function orderBy(Builder $query, string $expression, string $direction): Builder
+    {
+        return $query->orderByRaw($expression.' '.($direction === 'desc' ? 'desc' : 'asc').' nulls last');
+    }
+
+    /** «-20 % · antes $9.300 · hasta 31 dic» o «-20 % desde 24 dic» si está programada. */
+    private static function promotionLabel(Product $record): ?string
+    {
+        $variant = $record->defaultVariant;
+
+        if ($variant?->promotion_percent === null) {
+            return null;
+        }
+
+        $percent = '-'.ProductPromotions::percentLabel((string) $variant->promotion_percent);
+
+        if (! $variant->hasActivePromotion()) {
+            return $percent.' desde '.$variant->promotion_starts_at?->timezone(Period::TIMEZONE)->translatedFormat('j M, g:i a');
+        }
+
+        return $percent.' · antes '.Fields::cop($variant->promotion_regular_price)
+            .($variant->promotion_ends_at ? ' · hasta '.$variant->promotion_ends_at->timezone(Period::TIMEZONE)->translatedFormat('j M') : '');
     }
 
     /** @var \WeakMap<Product, array{0: ?PriceBreakdown}>|null Memoria por fila cargada (no por id: no se reutiliza entre peticiones). */

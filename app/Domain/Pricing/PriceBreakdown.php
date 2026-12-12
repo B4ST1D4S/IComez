@@ -46,6 +46,25 @@ final readonly class PriceBreakdown
         ];
     }
 
+    /**
+     * Precio más bajo (IVA incluido) que no da pérdida: cubre costos fijos, IVA y
+     * porcentajes sobre la venta con ganancia cero. Piso de las promociones.
+     */
+    public function breakEvenPrice(): int
+    {
+        $taxFactor = bcadd('1', bcdiv($this->appliedTaxRate, '100', 10), 10);
+        $denominator = bcsub('1', bcmul(bcdiv($this->variablePercent, '100', 10), $taxFactor, 10), 10);
+
+        if (bccomp($denominator, '0', 10) <= 0) {
+            return $this->minimumPrice;
+        }
+
+        $price = bcdiv(bcmul((string) $this->fixedCosts, $taxFactor, 10), $denominator, 10);
+        $whole = bcadd($price, '0', 0);
+
+        return (int) (bccomp($price, $whole, 10) === 1 ? bcadd($whole, '1', 0) : $whole);
+    }
+
     public function isBelowMinimum(int $price): bool
     {
         return $price < $this->minimumPrice;

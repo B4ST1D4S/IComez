@@ -2,31 +2,38 @@
 
 namespace App\Filament\Resources\Products;
 
+use App\Domain\Analytics\Period;
 use App\Domain\Catalog\Actions\ApplyMarginTiers;
 use App\Domain\Catalog\Actions\BulkUpdateProducts;
 use App\Domain\Catalog\CatalogRuleException;
+use App\Domain\Catalog\ProductPromotions;
 use App\Filament\Resources\Products\Tables\ProductsTable;
 use App\Jobs\ApplyMarginTiersJob;
+use App\Jobs\ApplyPromotionJob;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\Spreadsheet;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Grid;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Cambios masivos de productos (ADR-016): categoría en lote, exportar a Excel y
- * actualizar desde Excel (exportas, editas nombre/categoría/precio/destacado y subes).
+ * Cambios masivos de productos (ADR-016): categoría en lote, promociones (ADR-021),
+ * exportar a Excel y actualizar desde Excel (exportas, editas nombre/categoría/precio/destacado y subes).
  */
 final class ProductBulkActions
 {
@@ -138,6 +145,111 @@ final class ProductBulkActions
                     ->send();
             })
             ->deselectRecordsAfterCompletion();
+    }
+
+    /** Hasta cuántos productos se ponen en promoción al instante; más va a segundo plano. */
+    public const PROMOTION_NOW_LIMIT = 50;
+
+    /**
+     * Pone en promoción los productos elegidos (ADR-021): % de descuento y fechas
+     * opcionales. La tienda muestra el precio antes tachado y -X %.
+     */
+    public static function promote(): BulkAction
+    {
+        return BulkAction::make('promote')
+            ->label('Poner en promoción')
+            ->icon(Heroicon::OutlinedReceiptPercent)
+            ->color('danger')
+            ->visible(fn () => self::canPromote())
+            ->modalHeading('Poner en promoción')
+            ->modalDescription('El precio actual queda como «precio antes» y baja el %. Nunca baja del costo. Sin fechas, empieza ya y dura hasta que la quites.')
+            ->modalSubmitActionLabel('Aplicar descuento')
+            ->modalWidth('lg')
+            ->schema([
+                ToggleButtons::make('percent')->label('Descuento')->inline()->required()->default('20')
+                    ->options(['10' => '10 %', '15' => '15 %', '20' => '20 %', '25' => '25 %', '30' => '30 %', '40' => '40 %', '50' => '50 %', 'other' => 'Otro'])
+                    ->live(),
+                TextInput::make('custom_percent')->label('Otro %')->numeric()->minValue(1)->maxValue(90)->suffix('%')
+                    ->visible(fn ($get) => $get('percent') === 'other')->required(fn ($get) => $get('percent') === 'other'),
+                Grid::make(2)->schema([
+                    DateTimePicker::make('starts_at')->label('Empieza')->seconds(false)->native(false)->timezone(Period::TIMEZONE)->placeholder('Ahora'),
+                    DateTimePicker::make('ends_at')->label('Termina')->seconds(false)->native(false)->timezone(Period::TIMEZONE)->placeholder('Sin fecha de fin'),
+                ]),
+            ])
+            ->action(function (Collection $records, array $data): void {
+                $products = $records->whereInstanceOf(Product::class);
+                $user = self::user();
+                $percent = (string) ($data['percent'] === 'other' ? $data['custom_percent'] : $data['percent']);
+                $startsAt = filled($data['starts_at'] ?? null) ? CarbonImmutable::parse($data['starts_at']) : null;
+                $endsAt = filled($data['ends_at'] ?? null) ? CarbonImmutable::parse($data['ends_at']) : null;
+                $until = $endsAt !== null ? ' hasta el '.$endsAt->timezone(Period::TIMEZONE)->translatedFormat('j M, g:i a') : '';
+
+                try {
+                    if ($products->count() > self::PROMOTION_NOW_LIMIT) {
+                        if (! self::canPromote()) {
+                            throw new CatalogRuleException('No tienes permiso para poner promociones.');
+                        }
+
+                        ApplyPromotionJob::dispatch($products->modelKeys(), $percent, $startsAt?->toIso8601String(), $endsAt?->toIso8601String(), $user->id);
+                        Notification::make()->success()->title("Aplicando -{$percent} % a {$products->count()} productos{$until}")
+                            ->body('Se hace en segundo plano en un par de minutos. Recarga la página para ver los precios.')->send();
+
+                        return;
+                    }
+
+                    $result = app(ProductPromotions::class)->apply($products, $percent, $startsAt, $endsAt, $user);
+                } catch (CatalogRuleException $exception) {
+                    Notification::make()->danger()->title($exception->getMessage())->send();
+
+                    return;
+                }
+
+                $title = $result['scheduled'] > 0 && $result['applied'] + $result['adjusted'] === 0
+                    ? "Promoción -{$percent} % programada en {$result['scheduled']} productos"
+                    : 'Promoción -'.$percent.' % aplicada a '.($result['applied'] + $result['adjusted']).' productos'.$until;
+
+                Notification::make()
+                    ->status($result['skipped'] > 0 ? 'warning' : 'success')
+                    ->title($title)
+                    ->body(collect([
+                        $result['adjusted'] > 0 ? "{$result['adjusted']} con menos descuento para no bajar del costo." : null,
+                        $result['skipped'] > 0 ? "{$result['skipped']} sin promoción: el descuento los dejaba con pérdida." : null,
+                        $result['scheduled'] > 0 && $startsAt !== null ? 'Empieza sola el '.$startsAt->timezone(Period::TIMEZONE)->translatedFormat('j M, g:i a').'.' : null,
+                    ])->filter()->implode("\n") ?: null)
+                    ->send();
+            })
+            ->deselectRecordsAfterCompletion();
+    }
+
+    public static function removePromotion(): BulkAction
+    {
+        return BulkAction::make('removePromotion')
+            ->label('Quitar promoción')
+            ->icon(Heroicon::OutlinedXCircle)
+            ->color('gray')
+            ->visible(fn () => self::canPromote())
+            ->requiresConfirmation()
+            ->modalHeading('Quitar promoción')
+            ->modalDescription('Vuelven a su precio normal y se borra el «precio antes». Las promociones programadas se cancelan.')
+            ->action(function (Collection $records): void {
+                try {
+                    $removed = app(ProductPromotions::class)->remove($records->whereInstanceOf(Product::class), self::user());
+                } catch (CatalogRuleException $exception) {
+                    Notification::make()->danger()->title($exception->getMessage())->send();
+
+                    return;
+                }
+
+                Notification::make()->success()->title($removed > 0 ? "Promoción quitada en {$removed} variantes" : 'Ninguno estaba en promoción')->send();
+            })
+            ->deselectRecordsAfterCompletion();
+    }
+
+    private static function canPromote(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->can('prices.update') && $user->can('prices.below_minimum');
     }
 
     public static function exportSelected(): BulkAction

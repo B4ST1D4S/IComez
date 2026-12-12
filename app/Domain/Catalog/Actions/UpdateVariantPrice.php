@@ -44,16 +44,49 @@ class UpdateVariantPrice
             throw new CatalogRuleException('Indica el motivo para vender por debajo del precio mínimo.');
         }
 
+        return $this->record($variant, $newPrice, $user, $reason, $breakdown?->minimumPrice, $belowMinimum);
+    }
+
+    /**
+     * Precio de promoción: puede quedar bajo el mínimo (es un descuento decidido), pero
+     * nunca bajo el precio de equilibrio (vender con pérdida). Quien la pone necesita
+     * «prices.update» y «prices.below_minimum»; null = la promoción programada que arranca sola.
+     */
+    public function promotional(ProductVariant $variant, int $newPrice, ?User $user, string $reason): ProductVariant
+    {
+        if ($user !== null && (! $user->can('prices.update') || ! $user->can('prices.below_minimum'))) {
+            throw new CatalogRuleException('No tienes permiso para poner promociones (cambiar precios y vender bajo el mínimo).');
+        }
+
+        if ($newPrice <= 0) {
+            throw new CatalogRuleException('El precio debe ser mayor que cero.');
+        }
+
+        $breakdown = $this->pricing->breakdown($variant);
+
+        if ($breakdown !== null && $newPrice < $breakdown->breakEvenPrice()) {
+            throw new CatalogRuleException(sprintf(
+                'El precio de promoción $%s queda por debajo del costo ($%s).',
+                number_format($newPrice, 0, ',', '.'),
+                number_format($breakdown->breakEvenPrice(), 0, ',', '.'),
+            ));
+        }
+
+        return $this->record($variant, $newPrice, $user, $reason, $breakdown?->minimumPrice, $breakdown !== null && $breakdown->isBelowMinimum($newPrice));
+    }
+
+    private function record(ProductVariant $variant, ?int $newPrice, ?User $user, ?string $reason, ?int $minimumPrice, bool $belowMinimum): ProductVariant
+    {
         if ($variant->price === $newPrice) {
             return $variant;
         }
 
-        return DB::transaction(function () use ($variant, $newPrice, $user, $reason, $breakdown, $belowMinimum) {
+        return DB::transaction(function () use ($variant, $newPrice, $user, $reason, $minimumPrice, $belowMinimum) {
             VariantPriceChange::query()->create([
                 'product_variant_id' => $variant->id,
                 'old_price' => $variant->price,
                 'new_price' => $newPrice,
-                'minimum_price' => $breakdown?->minimumPrice,
+                'minimum_price' => $minimumPrice,
                 'below_minimum' => $belowMinimum,
                 'reason' => $reason,
                 'user_id' => $user?->id,

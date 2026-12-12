@@ -6,9 +6,12 @@
         <p class="font-display text-3xl font-semibold sm:text-4xl tracking-tight text-ink-950">{{ \App\Support\Money::format($selected?->price) }}</p>
         @if ($selected?->compare_at_price && $selected->compare_at_price > $selected->price)
             <p class="pb-1 text-lg text-ink-400 line-through">{{ \App\Support\Money::format($selected->compare_at_price) }}</p>
-            <span class="mb-1.5 rounded-full bg-ink-900 px-2.5 py-1 text-xs font-semibold text-ink-50">Ahorras {{ \App\Support\Money::format($selected->compare_at_price - $selected->price) }}</span>
+            <span class="mb-1.5 rounded-full bg-ink-900 px-2.5 py-1 text-xs font-semibold text-ink-50">-{{ (int) round(100 - ($selected->price * 100 / $selected->compare_at_price)) }}% · Ahorras {{ \App\Support\Money::format($selected->compare_at_price - $selected->price) }}</span>
         @endif
     </div>
+    @if ($selected?->hasActivePromotion() && $selected->promotion_ends_at)
+        <p class="mt-1 text-xs font-medium text-ink-500">Promoción hasta el {{ $selected->promotion_ends_at->timezone('America/Bogota')->translatedFormat('j \d\e F, g:i a') }}</p>
+    @endif
     @php($deliveryZone = $this->deliveryZone)
     @if ($deliveryZone && $selected?->price)
         @php($deliveryFee = $deliveryZone->feeFor((int) $selected->price))
