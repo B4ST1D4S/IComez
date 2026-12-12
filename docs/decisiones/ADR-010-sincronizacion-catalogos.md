@@ -95,6 +95,9 @@ Al descargar las fotos del proveedor, `ImageOptimizer` las convierte a WebP con 
   - `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`;
   - `R2_MEDIA_BUCKET`, `R2_PRIVATE_BUCKET`, `R2_MEDIA_URL`.
 - **R2 no acepta la ACL pública.** Todo se sube como privado, y las fotos se publican por el dominio del bucket (`media.icomez.co`). El bucket privado no tiene dominio: solo enlaces firmados y temporales.
+- **CORS del bucket público (2026-12-12).** El editor de fotos del panel descarga las fotos existentes desde el navegador. Sin CORS se queda en «Cargando · Esperando tamaño». En Cloudflare → R2 → `icomez-media` → Settings → CORS Policy:
+  `[{"AllowedOrigins":["https://icomez.co","https://www.icomez.co"],"AllowedMethods":["GET","HEAD"],"AllowedHeaders":["*"],"MaxAgeSeconds":86400}]`.
+  Si cambia el dominio, se agrega el nuevo origen.
 - **`php artisan icomez:media-to-r2`** (`--dry-run` para simular, `--private` para incluir los privados) sube lo que hay en el disco local:
   - Aligera los JPG y PNG a WebP con `ImageOptimizer`.
   - La versión liviana queda también en local y se actualiza la ruta en la base de datos.
