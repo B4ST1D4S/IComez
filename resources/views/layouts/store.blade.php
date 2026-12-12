@@ -143,9 +143,10 @@
         @if ($freeShipping || $inviteSellers)
             <div class="st-promo-bar brand-gradient text-[12px] font-semibold sm:text-[13px]">
                 <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-1.5 sm:px-6 lg:px-8">
-                    <p class="flex min-w-0 items-center gap-1.5">
-                        <x-heroicon-s-truck class="size-4 shrink-0"/>
-                        <span class="truncate">{{ $freeShipping ?? 'Entregamos en Cali y alrededores' }}<span class="hidden md:inline font-normal opacity-90"> · llega en 1 a 3 días hábiles</span></span>
+                    {{-- Texto completo (sin cortar): en celular baja a dos líneas. --}}
+                    <p class="flex min-w-0 items-start gap-1.5 leading-snug">
+                        <x-heroicon-s-truck class="mt-px size-4 shrink-0"/>
+                        <span>{{ $freeShipping ?? 'Entregamos en Cali y alrededores' }}<span class="font-normal opacity-90"> · llega en 1 a 3 días hábiles</span></span>
                     </p>
                     @if ($inviteSellers)
                         <a href="{{ route('store.seller-application') }}" class="st-sell-link group flex shrink-0 items-center gap-1 rounded-full bg-black/15 px-2.5 py-0.5 transition hover:bg-black/25">

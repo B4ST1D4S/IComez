@@ -16,6 +16,9 @@ class StorePromo
 
     public const DELIVERY = 'Entregamos en Cali, Candelaria, Palmira y alrededores en 1 a 3 días hábiles.';
 
+    /** Texto de portada sugerido (sección principal del inicio). */
+    public const HERO_SUBTITLE = 'Tecnología, hogar, juguetes, deporte y mucho más en un solo lugar. Pide en un minuto, paga solo cuando confirmamos tu pedido y recíbelo en 1 a 3 días hábiles.';
+
     /** @var Collection<int, ShippingZone>|null */
     private ?Collection $zones = null;
 
@@ -32,8 +35,9 @@ class StorePromo
     }
 
     /**
-     * Mensaje corto de domicilio gratis, o null si ninguna zona lo tiene.
-     * Ej.: «Domicilio GRATIS en Cali, Palmira y Candelaria» o «Domicilio GRATIS desde $150.000».
+     * Mensaje de domicilio gratis con todas las zonas que lo tienen, o null si ninguna.
+     * Ej.: «Domicilio GRATIS según tu zona: Cali, Palmira y Candelaria» o
+     * «Domicilio GRATIS por compras desde $150.000 (según tu zona)».
      */
     public function freeShippingHeadline(): ?string
     {
@@ -41,16 +45,13 @@ class StorePromo
 
         if ($free->isNotEmpty()) {
             $names = $free->pluck('name')->map(fn (string $name) => mb_convert_case(mb_strtolower($name), MB_CASE_TITLE))->values();
-            $list = $names->count() > 3
-                ? $names->take(3)->implode(', ').' y más'
-                : $names->join(', ', ' y ');
 
-            return 'Domicilio GRATIS en '.$list;
+            return 'Domicilio GRATIS según tu zona: '.$names->join(', ', ' y ');
         }
 
         $threshold = $this->zones()->where('fee', '>', 0)->whereNotNull('free_shipping_from')->min('free_shipping_from');
 
-        return $threshold !== null ? 'Domicilio GRATIS por compras desde '.Money::format((int) $threshold) : null;
+        return $threshold !== null ? 'Domicilio GRATIS por compras desde '.Money::format((int) $threshold).' (según tu zona)' : null;
     }
 
     /**

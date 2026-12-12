@@ -115,5 +115,6 @@ El **tema** define la forma. La **paleta** (ADR-015) define los colores. Cualqui
 Común a todos los estilos (layout de la tienda):
 - **Franja superior** con color de marca: a la izquierda el domicilio gratis y a la derecha «Vende con nosotros en IComez».
 - **Botón destacado** «Vende con nosotros» en el menú de escritorio y **tarjeta** en el pie de página. No se muestran a quien ya es vendedor.
-- **Domicilio gratis:** el texto sale de `App\Support\StorePromo` según las zonas de envío activas (tarifa 0 → «Domicilio GRATIS en Cali, Palmira…»; si no, «gratis desde $X»). Si cambias una zona en el panel, el mensaje cambia solo. La ficha del producto lo destaca en verde y el pedido avisa «Agrega $X más y el domicilio es GRATIS».
+- **Domicilio gratis:** el texto sale de `App\Support\StorePromo` según las zonas de envío activas (tarifa 0 → «Domicilio GRATIS según tu zona: Cali, Palmira…» con todas las zonas, sin cortar; si no, «gratis desde $X (según tu zona)»). Si cambias una zona en el panel, el mensaje cambia solo. La ficha del producto lo destaca en verde y el pedido avisa «Agrega $X más y el domicilio es GRATIS».
 - **Lema y cobertura** (descripción para Google y WhatsApp, pie de página): «Tecnología, hogar, juguetes, deporte y mucho más, en un solo lugar. Entregamos en Cali, Candelaria, Palmira y alrededores en 1 a 3 días hábiles.»
+- **Texto de portada sugerido:** `StorePromo::HERO_SUBTITLE`. Una migración lo aplica solo a las portadas que conservaban el texto original; las personalizadas no se tocan.

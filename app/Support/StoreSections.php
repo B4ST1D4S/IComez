@@ -55,7 +55,7 @@ class StoreSections
     public static function suggested(): array
     {
         return [
-            ['type' => StoreSectionType::Hero, 'sort_order' => 10, 'subtitle' => 'Elige, pide en un minuto y paga solo cuando confirmamos que tu producto está listo. Entrega en Cali y alrededores.', 'button_label' => 'Ver la tienda'],
+            ['type' => StoreSectionType::Hero, 'sort_order' => 10, 'subtitle' => StorePromo::HERO_SUBTITLE, 'button_label' => 'Ver la tienda'],
             ['type' => StoreSectionType::Benefits, 'sort_order' => 20],
             ['type' => StoreSectionType::OnSale, 'sort_order' => 30, 'item_limit' => 8],
             ['type' => StoreSectionType::Trending, 'sort_order' => 40, 'item_limit' => 8],

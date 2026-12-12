@@ -12,7 +12,7 @@ it('la tienda invita a vender con nosotros, muestra el lema y el domicilio grati
     $this->get(route('store.home'))
         ->assertOk()
         ->assertSee('Vende con nosotros')
-        ->assertSee('Domicilio GRATIS en Cali y Palmira')
+        ->assertSee('Domicilio GRATIS según tu zona: Cali y Palmira')
         ->assertSee(StorePromo::TAGLINE)
         ->assertSee('<meta name="description" content="'.e(StorePromo::description()).'">', false);
 });
@@ -21,7 +21,7 @@ it('sin zonas gratis usa el mínimo «gratis desde» y calcula cuánto falta', f
     storefrontOrganization();
     $zone = ShippingZone::factory()->create(['name' => 'Cali', 'fee' => 8_000, 'free_shipping_from' => 150_000]);
 
-    expect(app(StorePromo::class)->freeShippingHeadline())->toBe('Domicilio GRATIS por compras desde $150.000')
+    expect(app(StorePromo::class)->freeShippingHeadline())->toBe('Domicilio GRATIS por compras desde $150.000 (según tu zona)')
         ->and(StorePromo::missingForFreeShipping($zone, 100_000))->toBe(50_000)
         ->and(StorePromo::missingForFreeShipping($zone, 160_000))->toBeNull();
 });

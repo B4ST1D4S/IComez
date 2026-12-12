@@ -16,7 +16,7 @@
                 @endif
             </div>
             <dl class="fx-stats">
-                <div><dt>Entrega</dt><dd>Cali y alrededores</dd></div>
+                <div><dt>Entrega</dt><dd>1 a 3 días hábiles</dd></div>
                 <div><dt>Pago</dt><dd>Al confirmar</dd></div>
                 <div><dt>Soporte</dt><dd>WhatsApp</dd></div>
             </dl>
