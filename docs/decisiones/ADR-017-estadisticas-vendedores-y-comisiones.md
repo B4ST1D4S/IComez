@@ -14,7 +14,7 @@
    - **Radar:** revisa todo solo y muestra qué atender, cada aviso con su botón: pedidos sin confirmar hace más de 2 h, productos bajo el mínimo tras una subida de costo, publicados agotados en el proveedor, sin categoría, importados sin precio, productos con muchas visitas y sin ventas, comisiones por pagar, mejor vendedor y mejor día y hora para vender.
    - Cifras con comparación frente al periodo anterior, gráfico diario (ventas, pedidos y visitantes), pedidos por canal, productos más vendidos y ranking de vendedores.
    - «Exportar informe» a Excel.
-4. **Enlace del vendedor:** `/r/{código}`. El código se crea al aprobar al vendedor y se puede cambiar. También sirve `?ref=código` en cualquier producto.
+4. **Enlace del vendedor:** `/v/{código}` (de «vendedor»; los enlaces `/r/{código}` compartidos antes siguen funcionando). El código se crea al aprobar al vendedor y se puede cambiar. También sirve `?ref=código` en cualquier producto.
    - Atribución al último enlace usado, en una cookie que dura los días configurados (`organizations.referral_days`, 30 por defecto).
    - Si el vendedor hace el pedido con su sesión iniciada, el pedido es suyo.
    - Nadie se atribuye su propia compra.
@@ -47,4 +47,4 @@
   - **Correo:** se envía solo (`SellerWelcome`, cifrado mientras espera en la cola).
   - La contraseña también se muestra una vez en el panel.
 - **Mis datos** (`/portal-vendedor/mis-datos`): al ingresar por primera vez el vendedor completa tipo y número de documento, correo, celular, celular adicional (opcional) y dirección. Hasta entonces el portal lo lleva a esa pantalla. Luego puede actualizarlos cuando quiera. En el panel, «Vendedores» tiene esas columnas (ocultas por defecto).
-- **Código del enlace:** corto e impredecible: iniciales de nombres y apellidos + número registrado del vendedor (contador `VEN`, sin ceros) + 3 caracteres al azar sin letras confusas. Ej.: Jhon Paredes Rosso, vendedor 1 → `/r/jpr1k7m`. Los 3 caracteres evitan adivinar el enlace de otro vendedor. Los enlaces ya compartidos conservan su código.
+- **Código del enlace:** corto e impredecible: iniciales de nombres y apellidos + número registrado del vendedor (contador `VEN`, sin ceros) + 3 caracteres al azar sin letras confusas. Ej.: Jhon Paredes Rosso, vendedor 1 → `/v/jpr1k7m`. Los 3 caracteres evitan adivinar el enlace de otro vendedor. Los enlaces ya compartidos conservan su código.

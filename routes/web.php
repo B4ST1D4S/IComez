@@ -31,8 +31,10 @@ Route::name('store.')->middleware(TrackStoreVisit::class)->group(function (): vo
     Route::livewire('/checkout', Checkout::class)->name('checkout');
     Route::get('/seguimiento/{token}', TrackingController::class)->middleware('throttle:30,1')->name('tracking');
     Route::view('/tratamiento-de-datos', 'store.privacy')->name('privacy');
-    // Enlace del vendedor (ADR-017): guarda la atribución y lleva a la tienda o al producto.
-    Route::get('/r/{code}', ReferralController::class)->middleware('throttle:60,1')->name('referral');
+    // Enlace del vendedor (ADR-017): /v/ de «vendedor». Guarda la atribución y lleva a la tienda o al producto.
+    Route::get('/v/{code}', ReferralController::class)->middleware('throttle:60,1')->name('referral');
+    // Enlaces /r/ ya compartidos antes del cambio a /v/: siguen funcionando igual.
+    Route::get('/r/{code}', ReferralController::class)->middleware('throttle:60,1')->name('referral.legacy');
     // «Descubre» y botones sociales (ADR-020): funcionan con o sin cuenta.
     Route::livewire('/descubre', DiscoverFeed::class)->name('discover');
     Route::get('/guardados', [ReactionController::class, 'saved'])->name('saved');

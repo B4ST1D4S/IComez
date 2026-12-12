@@ -80,6 +80,9 @@ it('el enlace del vendedor guarda la atribución y cuenta la visita sin datos pe
     $code = app(SellerReferrals::class)->ensureCode($seller);
     $variant = sellableVariant();
 
+    expect(app(SellerReferrals::class)->link($seller))->toEndWith("/v/{$code}");
+    $this->get("/v/{$code}")->assertRedirect(route('store.home', ['ref' => $code]));
+    // Los enlaces /r/ compartidos antes del cambio siguen funcionando.
     $this->get("/r/{$code}")->assertRedirect(route('store.home', ['ref' => $code]));
 
     $this->withHeader('User-Agent', 'Mozilla/5.0 (iPhone) Mobile')->get(route('store.home', ['ref' => $code]))
@@ -111,7 +114,7 @@ it('no cuenta robots ni al personal', function () {
 it('un código de vendedor inválido no atribuye nada', function () {
     storeVisitor();
 
-    $this->get('/r/no-existe')->assertRedirect(route('store.home'));
+    $this->get('/v/no-existe')->assertRedirect(route('store.home'));
     $this->withHeader('User-Agent', 'Mozilla/5.0')->get(route('store.home', ['ref' => 'no-existe']))->assertCookieMissing(SellerReferrals::COOKIE);
 });
 

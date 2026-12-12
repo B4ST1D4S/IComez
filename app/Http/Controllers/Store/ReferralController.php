@@ -8,7 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * Enlace corto del vendedor: /r/{código} (ADR-017). Lleva al inicio con ?ref=, donde
+ * Enlace corto del vendedor: /v/{código} (ADR-017; los /r/ anteriores siguen sirviendo). Lleva al inicio con ?ref=, donde
  * TrackStoreVisit guarda la atribución. Un código que no existe lleva al inicio sin más.
  */
 class ReferralController extends Controller
