@@ -15,12 +15,26 @@
     @php($deliveryZone = $this->deliveryZone)
     @if ($deliveryZone && $selected?->price)
         @php($deliveryFee = $deliveryZone->feeFor((int) $selected->price))
-        <p class="mt-1 flex items-center gap-1.5 text-sm text-ink-600">
-            <x-heroicon-o-truck class="size-4 text-volt-600"/>
-            Envío a {{ $deliveryZone->name }}: <strong class="font-semibold">{{ $deliveryFee === 0 ? 'gratis' : \App\Support\Money::format($deliveryFee) }}</strong>{{ $deliveryZone->delivery_estimate ? ' · llega en '.$deliveryZone->delivery_estimate : '' }}
-        </p>
+        @if ($deliveryFee === 0)
+            {{-- Domicilio gratis: se destaca para que el cliente lo vea de una. --}}
+            <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                <x-heroicon-s-truck class="size-4"/> ¡Domicilio GRATIS a {{ $deliveryZone->name }}!{{ $deliveryZone->delivery_estimate ? ' · llega en '.$deliveryZone->delivery_estimate : '' }}
+            </p>
+        @else
+            <p class="mt-1 flex items-center gap-1.5 text-sm text-ink-600">
+                <x-heroicon-o-truck class="size-4 text-volt-600"/>
+                Envío a {{ $deliveryZone->name }}: <strong class="font-semibold">{{ \App\Support\Money::format($deliveryFee) }}</strong>{{ $deliveryZone->delivery_estimate ? ' · llega en '.$deliveryZone->delivery_estimate : '' }}
+            </p>
+            @if ($missing = \App\Support\StorePromo::missingForFreeShipping($deliveryZone, (int) $selected->price))
+                <p class="mt-1 text-xs font-medium text-emerald-700">Agrega {{ \App\Support\Money::format($missing) }} más a tu pedido y el domicilio es GRATIS.</p>
+            @endif
+        @endif
     @else
-        <p class="mt-1 text-sm text-ink-500">IVA incluido · {{ \App\Models\ShippingZone::query()->active()->exists() ? 'Elige «Entregar en» arriba para ver envío y tiempo de llegada' : 'Entrega en Cali y alrededores' }}</p>
+        @php($freeShipping = app(\App\Support\StorePromo::class)->freeShippingHeadline())
+        @if ($freeShipping)
+            <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200"><x-heroicon-s-truck class="size-4"/> {{ $freeShipping }}</p>
+        @endif
+        <p class="mt-1 text-sm text-ink-500">IVA incluido · {{ \App\Support\StorePromo::DELIVERY }}{{ \App\Models\ShippingZone::query()->active()->exists() ? ' Elige «Entregar en» arriba para ver tu envío.' : '' }}</p>
     @endif
 
     <div class="mt-4">

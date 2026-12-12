@@ -1,8 +1,8 @@
-<x-layouts::store title="Vende con IComez" description="Únete a la red de vendedores de IComez: vende tecnología y más sin tener inventario.">
+<x-layouts::store title="Vende con nosotros" description="Únete a la red de vendedores de IComez: vende tecnología y más sin tener inventario.">
     <div class="mx-auto grid max-w-5xl gap-10 px-4 pt-12 sm:px-6 lg:grid-cols-[1fr_28rem] lg:px-8">
         <div>
             <span class="chip bg-volt-50 text-volt-700"><x-heroicon-m-sparkles class="size-3.5"/> Red de vendedores</span>
-            <h1 class="mt-4 font-display text-4xl leading-tight font-semibold tracking-tight">Vende con IComez <span class="brand-text">sin tener inventario</span>.</h1>
+            <h1 class="mt-4 font-display text-4xl leading-tight font-semibold tracking-tight">Vende con nosotros en IComez <span class="brand-text">sin tener inventario</span>.</h1>
             <p class="mt-4 text-lg text-ink-600">Ofrece nuestro catálogo a tus clientes, nosotros nos encargamos del producto y la entrega.</p>
             <ul class="mt-8 space-y-4 text-ink-700">
                 <li class="flex gap-3"><x-heroicon-o-squares-2x2 class="size-6 shrink-0 text-volt-500"/> Cientos de productos listos para compartir.</li>

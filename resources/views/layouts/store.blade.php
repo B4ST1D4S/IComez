@@ -3,11 +3,15 @@
     $storefront = app(\App\Support\Storefront::class);
     $whatsapp = \App\Support\WhatsApp::link($storefront->whatsappNumber(), 'Hola IComez, quiero hacer una consulta.');
     $pageTitle = $title ? $title.' · IComez' : 'IComez — Tecnología y más, rápido y seguro en Cali';
-    $pageDescription = $description ?? 'Compra tecnología y productos de las mejores marcas con entrega en Cali y alrededores. Confirmamos disponibilidad antes de cobrarte.';
+    $pageDescription = $description ?? \App\Support\StorePromo::description();
+    $promo = app(\App\Support\StorePromo::class);
+    $freeShipping = $promo->freeShippingHeadline();
     $categories = $storefront->navigationCategories();
     $activeCategory = request()->routeIs('store.category') ? request()->route('slug') : null;
     $appearance = app(\App\Support\StoreAppearance::class);
     $viewer = auth()->user();
+    // «Vende con nosotros» se invita a todos menos a quien ya es vendedor (tiene su portal).
+    $inviteSellers = ! ($viewer?->hasRole('seller') ?? false);
     // Tema visual (ADR-019): el Original no agrega atributo, así se ve exactamente como siempre.
     $storeTheme = \App\Support\ActiveStoreTheme::get();
     $previewTheme = $appearance->previewThemeFor($viewer);
@@ -135,6 +139,24 @@
             x-data="{ hidden: false, lastY: 0 }"
             x-on:scroll.window.throttle.80ms="const y = window.scrollY; hidden = y > 160 && y > lastY && ! window.matchMedia('(min-width: 1024px)').matches; lastY = y"
             x-bind:class="hidden && '-translate-y-full'">
+        {{-- Franja publicitaria (todos los estilos): domicilio gratis según las zonas y «Vende con nosotros». --}}
+        @if ($freeShipping || $inviteSellers)
+            <div class="st-promo-bar brand-gradient text-[12px] font-semibold sm:text-[13px]">
+                <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-1.5 sm:px-6 lg:px-8">
+                    <p class="flex min-w-0 items-center gap-1.5">
+                        <x-heroicon-s-truck class="size-4 shrink-0"/>
+                        <span class="truncate">{{ $freeShipping ?? 'Entregamos en Cali y alrededores' }}<span class="hidden md:inline font-normal opacity-90"> · llega en 1 a 3 días hábiles</span></span>
+                    </p>
+                    @if ($inviteSellers)
+                        <a href="{{ route('store.seller-application') }}" class="st-sell-link group flex shrink-0 items-center gap-1 rounded-full bg-black/15 px-2.5 py-0.5 transition hover:bg-black/25">
+                            <x-heroicon-s-sparkles class="size-3.5 animate-pulse"/>
+                            <span>Vende con nosotros<span class="hidden sm:inline"> en IComez</span></span>
+                            <x-heroicon-m-arrow-right class="size-3.5 transition group-hover:translate-x-0.5"/>
+                        </a>
+                    @endif
+                </div>
+            </div>
+        @endif
         <div class="st-header-row mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:h-16 lg:px-8">
             <a href="{{ route('store.home') }}" class="shrink-0" aria-label="IComez, inicio" wire:navigate><x-store.logo/></a>
             <livewire:store.delivery-picker />
@@ -152,6 +174,11 @@
                 @endif
                 @if ($whatsapp)
                     <a href="{{ $whatsapp }}" target="_blank" rel="noopener" class="rounded-lg px-3 py-2 hover:bg-ink-50 hover:text-ink-900">Ayuda</a>
+                @endif
+                @if ($inviteSellers)
+                    <a href="{{ route('store.seller-application') }}" class="st-sell-cta brand-gradient ml-1 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-bold shadow-glow transition hover:scale-[1.03]">
+                        <x-heroicon-s-sparkles class="size-4"/> Vende con nosotros
+                    </a>
                 @endif
             </nav>
 
@@ -239,13 +266,26 @@
         <div class="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4 lg:px-8">
             <div class="md:col-span-2">
                 <x-store.logo/>
-                <p class="mt-4 max-w-sm text-sm leading-relaxed text-ink-500">Tecnología y productos de las mejores marcas, con entrega en Cali y alrededores. Confirmamos la disponibilidad antes de cobrarte.</p>
+                <p class="mt-4 max-w-sm text-sm leading-relaxed text-ink-500">{{ \App\Support\StorePromo::TAGLINE }} {{ \App\Support\StorePromo::DELIVERY }}</p>
+                @if ($inviteSellers)
+                    <a href="{{ route('store.seller-application') }}" class="st-sell-card brand-gradient mt-6 flex max-w-sm items-center gap-3 rounded-2xl p-4 shadow-glow transition hover:-translate-y-0.5">
+                        <span class="grid size-11 shrink-0 place-items-center rounded-full bg-black/15"><x-heroicon-s-megaphone class="size-6"/></span>
+                        <span class="flex-1">
+                            <span class="block font-display text-base font-bold">Vende con nosotros en IComez</span>
+                            <span class="block text-xs font-medium opacity-90">Gana comisión compartiendo tu enlace. Sin inventario, sin inversión.</span>
+                        </span>
+                        <x-heroicon-m-arrow-right class="size-5 shrink-0"/>
+                    </a>
+                @endif
             </div>
             <div>
                 <h2 class="text-xs font-semibold tracking-[0.2em] text-ink-900 uppercase">Compra segura</h2>
                 <ul class="mt-4 space-y-2.5 text-sm">
                     <li class="flex gap-2"><x-heroicon-o-shield-check class="size-5 shrink-0 text-volt-600"/> Pagas cuando confirmamos tu pedido</li>
-                    <li class="flex gap-2"><x-heroicon-o-truck class="size-5 shrink-0 text-volt-600"/> Entrega en Cali y alrededores</li>
+                    <li class="flex gap-2"><x-heroicon-o-truck class="size-5 shrink-0 text-volt-600"/> {{ \App\Support\StorePromo::DELIVERY }}</li>
+                    @if ($freeShipping)
+                        <li class="flex gap-2 font-semibold text-ink-900"><x-heroicon-o-gift class="size-5 shrink-0 text-volt-600"/> {{ $freeShipping }}</li>
+                    @endif
                     <li class="flex gap-2"><x-heroicon-o-chat-bubble-left-right class="size-5 shrink-0 text-volt-600"/> Atención directa por WhatsApp</li>
                 </ul>
             </div>
@@ -253,7 +293,7 @@
                 <h2 class="text-xs font-semibold tracking-[0.2em] text-ink-900 uppercase">IComez</h2>
                 <ul class="mt-4 space-y-2.5 text-sm">
                     <li><a href="{{ route('store.catalog') }}" class="hover:text-ink-900">Tienda</a></li>
-                    <li><a href="{{ route('store.seller-application') }}" class="hover:text-ink-900">Vende con IComez</a></li>
+                    <li><a href="{{ route('store.seller-application') }}" class="font-semibold text-volt-700 hover:text-ink-900">Vende con nosotros ✦</a></li>
                     <li><a href="{{ route('store.register') }}" class="hover:text-ink-900">Crear cuenta</a></li>
                     <li><a href="{{ route('store.privacy') }}" class="hover:text-ink-900">Tratamiento de datos personales</a></li>
                     @if ($whatsapp)

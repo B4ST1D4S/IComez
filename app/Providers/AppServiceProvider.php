@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\CurrentOrganization;
 use App\Support\Permissions;
 use App\Support\ShopperKey;
+use App\Support\StorePromo;
 use App\Support\SystemStatus;
 use Filament\Tables\Table;
 use Illuminate\Auth\Events\Login;
@@ -25,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Una instancia por petición/trabajo (seguro con Octane y colas).
         $this->app->scoped(CurrentOrganization::class);
+        $this->app->scoped(StorePromo::class);
     }
 
     public function boot(): void

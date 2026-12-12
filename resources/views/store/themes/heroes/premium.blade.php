@@ -9,7 +9,7 @@
             <a href="{{ $buttonUrl }}" class="pm-cta" @if (str_starts_with($buttonUrl, url('/'))) wire:navigate @endif>{{ $section->button_label ?: 'Descubrir la colección' }}</a>
             @if ($whatsapp)<a href="{{ $whatsapp }}" target="_blank" rel="noopener" class="pm-cta-link">Asesoría personal →</a>@endif
         </div>
-        <p class="pm-hero-note">Entrega en Cali · Pagas cuando confirmamos</p>
+        <p class="pm-hero-note">Entrega en Cali y alrededores en 1 a 3 días hábiles · Pagas cuando confirmamos</p>
     </div>
     <div class="pm-hero-visual">
         @if ($image)

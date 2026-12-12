@@ -109,3 +109,11 @@ El **tema** define la forma. La **paleta** (ADR-015) define los colores. Cualqui
   - Solo se mueven mientras la tarjeta está en pantalla, y las fotos extra se descargan la primera vez.
   - Si el equipo pide reducir animaciones, se quedan quietas.
   - En «Descubre» pasa lo mismo: las fotos avanzan solas, y tocar o deslizar pausa 6 s.
+
+## Franja publicitaria y «Vende con nosotros» (2026-12-12)
+
+Común a todos los estilos (layout de la tienda):
+- **Franja superior** con color de marca: a la izquierda el domicilio gratis y a la derecha «Vende con nosotros en IComez».
+- **Botón destacado** «Vende con nosotros» en el menú de escritorio y **tarjeta** en el pie de página. No se muestran a quien ya es vendedor.
+- **Domicilio gratis:** el texto sale de `App\Support\StorePromo` según las zonas de envío activas (tarifa 0 → «Domicilio GRATIS en Cali, Palmira…»; si no, «gratis desde $X»). Si cambias una zona en el panel, el mensaje cambia solo. La ficha del producto lo destaca en verde y el pedido avisa «Agrega $X más y el domicilio es GRATIS».
+- **Lema y cobertura** (descripción para Google y WhatsApp, pie de página): «Tecnología, hogar, juguetes, deporte y mucho más, en un solo lugar. Entregamos en Cali, Candelaria, Palmira y alrededores en 1 a 3 días hábiles.»

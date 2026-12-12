@@ -1,5 +1,8 @@
 @props(['theme', 'categories'])
 @use('App\Enums\StoreTheme')
+@php
+    $freeShipping = app(\App\Support\StorePromo::class)->freeShippingHeadline();
+@endphp
 {{--
     Bloques de presentación propios de algunos temas (ADR-019). Solo enlazan a páginas que ya
     existen (catálogo, categorías, orden); no agregan lógica. Con el tema Original no se pinta nada.
@@ -27,7 +30,7 @@
             <a href="{{ route('store.catalog', ['orden' => 'nuevos']) }}" wire:navigate class="st-mega-link"><x-heroicon-o-sparkles class="size-4"/> Recién llegados</a>
             <a href="{{ route('store.catalog', ['orden' => 'menor-precio']) }}" wire:navigate class="st-mega-link"><x-heroicon-o-tag class="size-4"/> Mejores precios</a>
             <a href="{{ route('store.catalog') }}" wire:navigate class="st-mega-link"><x-heroicon-o-fire class="size-4"/> Destacados</a>
-            <span class="st-mega-note"><x-heroicon-o-truck class="size-4"/> Entrega en Cali y alrededores · pagas al confirmar</span>
+            <span class="st-mega-note"><x-heroicon-o-truck class="size-4"/> {{ $freeShipping ?? 'Entrega en Cali y alrededores' }} · 1 a 3 días hábiles · pagas al confirmar</span>
         </div>
     </div>
 @elseif ($theme === StoreTheme::BlackFriday)
@@ -44,7 +47,8 @@
                 @if ($upTo)<span>Hasta -{{ $upTo }}% en productos seleccionados</span><span class="bf-bar-sep" aria-hidden="true"></span>@endif
                 @if ($endsAt)<span>Termina el {{ $endsAt->timezone('America/Bogota')->translatedFormat('j \d\e F') }}</span><span class="bf-bar-sep" aria-hidden="true"></span>@endif
                 <span>Pagas cuando confirmamos</span><span class="bf-bar-sep" aria-hidden="true"></span>
-                <span>Entrega en Cali y alrededores</span><span class="bf-bar-sep" aria-hidden="true"></span>
+                @if ($freeShipping)<span><b>{{ $freeShipping }}</b></span><span class="bf-bar-sep" aria-hidden="true"></span>@endif
+                <span>Entrega en Cali, Candelaria, Palmira y alrededores en 1 a 3 días hábiles</span><span class="bf-bar-sep" aria-hidden="true"></span>
             @endforeach
         </div>
     </div>
@@ -53,7 +57,8 @@
     <div class="st-neo-ticker" aria-hidden="true">
         <div class="st-neo-ticker-track">
             @foreach (range(1, 2) as $loopIndex)
-                <span>Entrega en Cali y alrededores</span><span>✦</span>
+                @if ($freeShipping)<span>{{ $freeShipping }}</span><span>✦</span>@endif
+                <span>Entrega en 1 a 3 días hábiles</span><span>✦</span>
                 <span>Pagas cuando confirmamos</span><span>✦</span>
                 <span>Transferencia, Nequi o contra entrega</span><span>✦</span>
                 <span>Novedades cada semana</span><span>✦</span>

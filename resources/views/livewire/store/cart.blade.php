@@ -71,7 +71,7 @@
                             <span class="block truncate font-display text-[17px] font-semibold">{{ \App\Support\Money::format($total) }}
                                 <span class="text-xs font-normal text-ink-300">
                                     @if ($addsToOpen) · sin otro envío
-                                    @elseif ($zone) · {{ $shipping === 0 ? 'envío gratis' : 'con envío' }}{{ $zone->delivery_estimate ? ' · '.$zone->delivery_estimate : '' }}
+                                    @elseif ($zone) · {{ $shipping === 0 ? 'domicilio GRATIS' : 'con envío' }}{{ $zone->delivery_estimate ? ' · '.$zone->delivery_estimate : '' }}
                                     @endif
                                 </span>
                             </span>
@@ -311,11 +311,15 @@
                                 <span class="text-sm text-ink-600">
                                     @if ($addsToOpen) Se suma a {{ $openOrder->code }}
                                     @elseif ($shipping === null) Elige la zona para sumar el envío
-                                    @else Total con envío {{ $shipping === 0 ? 'gratis' : \App\Support\Money::format($shipping) }}
+                                    @elseif ($shipping === 0) Total con <strong class="font-semibold text-emerald-700">domicilio GRATIS</strong>
+                                    @else Total con envío {{ \App\Support\Money::format($shipping) }}
                                     @endif
                                 </span>
                                 <span class="font-display text-2xl font-semibold tracking-tight">{{ \App\Support\Money::format($total) }}</span>
                             </div>
+                            @if (! $addsToOpen && $zone && $shipping !== null && ($missingForFree = \App\Support\StorePromo::missingForFreeShipping($zone, $subtotal)))
+                                <p class="mt-1 text-xs font-medium text-emerald-700">Agrega {{ \App\Support\Money::format($missingForFree) }} más y el domicilio a {{ $zone->name }} es GRATIS.</p>
+                            @endif
 
                             @error('order')
                                 <p class="mt-3 rounded-xl bg-rose-50 px-3 py-2.5 text-sm text-rose-700">{{ $message }}</p>
