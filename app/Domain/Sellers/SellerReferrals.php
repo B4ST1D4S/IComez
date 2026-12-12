@@ -122,6 +122,20 @@ class SellerReferrals
     }
 
     /** % de comisión del vendedor: el suyo o el de la organización; null si no hay ninguno. */
+    /**
+     * Guarda el % de comisión propio (vacío = el general) y el código del enlace desde
+     * «Comisión y enlace». Son campos protegidos del usuario: se asignan explícitamente.
+     */
+    public function updateSettings(User $seller, mixed $commissionRate, string $code): User
+    {
+        $seller->forceFill([
+            'commission_rate' => filled($commissionRate) ? (string) $commissionRate : null,
+            'referral_code' => Str::lower(trim($code)),
+        ])->save();
+
+        return $seller;
+    }
+
     public function rateFor(User $seller): ?string
     {
         return $seller->commission_rate ?? $seller->organization?->default_commission_rate;

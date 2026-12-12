@@ -17,6 +17,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Resources\SellerCommissions\Pages\ListSellerCommissions;
+use App\Filament\Resources\Sellers\Pages\ListSellers;
 use App\Filament\Widgets\RadarWidget;
 use App\Filament\Widgets\SalesStatsOverview;
 use App\Models\Order;
@@ -289,4 +290,24 @@ it('el panel de comisiones paga en lote', function () {
         ->assertNotified();
 
     expect(SellerCommission::query()->sole()->status)->toBe(CommissionStatus::Paid);
+});
+
+it('«Comisión y enlace» guarda el % propio y el código del vendedor', function () {
+    actingAsRole('admin', ['default_commission_rate' => '8']);
+    $seller = sellerUser(['referral_code' => 'jennifer-djg']);
+
+    Livewire::test(ListSellers::class)
+        ->callTableAction('edit', $seller, data: ['commission_rate' => '12', 'referral_code' => 'jpr1k7m'])
+        ->assertHasNoTableActionErrors();
+
+    $seller->refresh();
+    expect((float) $seller->commission_rate)->toBe(12.0)
+        ->and($seller->referral_code)->toBe('jpr1k7m');
+
+    // Vacío vuelve al % general.
+    Livewire::test(ListSellers::class)
+        ->callTableAction('edit', $seller, data: ['commission_rate' => null, 'referral_code' => 'jpr1k7m'])
+        ->assertHasNoTableActionErrors();
+
+    expect($seller->fresh()->commission_rate)->toBeNull();
 });

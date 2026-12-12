@@ -132,7 +132,8 @@ class SellerResource extends Resource
                 TextColumn::make('address')->label('Dirección')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
-                EditAction::make()->label('Comisión y enlace')->modalWidth('md'),
+                EditAction::make()->label('Comisión y enlace')->modalWidth('md')
+                    ->using(fn (User $record, array $data) => app(SellerReferrals::class)->updateSettings($record, $data['commission_rate'] ?? null, (string) $data['referral_code'])),
             ])
             ->emptyStateHeading('Aún no hay vendedores')
             ->emptyStateDescription('Aprueba solicitudes en «Solicitudes de vendedores» o crea usuarios con el rol Vendedor.');
