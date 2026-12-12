@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\CatalogSources\RelationManagers;
 
+use App\Filament\Resources\CatalogSources\SyncActions;
+use App\Models\CatalogSource;
 use App\Models\Category;
 use Filament\Actions\BulkAction;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -40,7 +42,18 @@ class CategoryMappingsRelationManager extends RelationManager
             ])
             ->toolbarActions([
                 BulkAction::make('enable')->label('Importar seleccionadas')
-                    ->action(fn (Collection $records) => $records->each->update(['import_enabled' => true]))
+                    ->requiresConfirmation()
+                    ->modalHeading('Importar las categorías seleccionadas')
+                    ->modalDescription('Las marca para importar y sincroniza el catálogo ahora: sus productos llegan como «Importado» en un par de minutos. Los agotados en el proveedor no se traen.')
+                    ->action(function (Collection $records): void {
+                        $records->each->update(['import_enabled' => true]);
+
+                        $source = $this->getOwnerRecord();
+
+                        if ($source instanceof CatalogSource) {
+                            SyncActions::queue($source);
+                        }
+                    })
                     ->deselectRecordsAfterCompletion(),
                 BulkAction::make('disable')->label('No importar')->color('gray')
                     ->action(fn (Collection $records) => $records->each->update(['import_enabled' => false]))

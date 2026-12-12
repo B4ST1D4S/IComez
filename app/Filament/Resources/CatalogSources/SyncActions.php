@@ -121,6 +121,12 @@ final class SyncActions
      */
     private static function start(Action $action, CatalogSource $source): void
     {
+        self::queue($source);
+    }
+
+    /** Encola la sincronización del catálogo y avisa (también lo usan las categorías del proveedor). */
+    public static function queue(CatalogSource $source): void
+    {
         // Bloquea un segundo intento solo si la actual avanzó hace poco (si se cortó, se puede reintentar).
         $current = SyncProgress::get($source->id);
 

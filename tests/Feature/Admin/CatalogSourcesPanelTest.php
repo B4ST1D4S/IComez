@@ -2,9 +2,11 @@
 
 use App\Filament\Resources\CatalogSources\Pages\EditCatalogSource;
 use App\Filament\Resources\CatalogSources\RelationManagers\CategoryMappingsRelationManager;
+use App\Jobs\SyncCatalogSourceJob;
 use App\Models\CatalogSource;
 use App\Models\CatalogSourceCategory;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
 it('compras abre la sincronización de catálogos y ventas no', function () {
@@ -22,7 +24,8 @@ it('compras abre la sincronización de catálogos y ventas no', function () {
     $this->actingAs($sales)->get('/admin/catalogos-proveedores')->assertForbidden();
 });
 
-it('elige desde el panel qué categorías del proveedor se importan', function () {
+it('elige desde el panel qué categorías del proveedor se importan y sincroniza de una vez', function () {
+    Queue::fake();
     actingAsRole('purchasing');
     $source = CatalogSource::factory()->create();
     $mapping = new CatalogSourceCategory(['external_name' => 'JUGUETERIA', 'products_seen' => 29]);
@@ -34,4 +37,5 @@ it('elige desde el panel qué categorías del proveedor se importan', function (
         ->callTableBulkAction('enable', [$mapping]);
 
     expect($mapping->fresh()->import_enabled)->toBeTrue();
+    Queue::assertPushed(SyncCatalogSourceJob::class, fn (SyncCatalogSourceJob $job) => $job->catalogSourceId === $source->id);
 });
