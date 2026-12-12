@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CommissionBasis;
 use App\Enums\CommissionStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
@@ -21,7 +22,9 @@ use Illuminate\Support\Carbon;
  * @property int $seller_id
  * @property CommissionStatus $status
  * @property ?string $rate
+ * @property CommissionBasis $basis Sobre la venta o sobre la ganancia (D-33)
  * @property int $base_amount
+ * @property ?array<string, int|string|bool|null> $breakdown Detalle de la liquidación (contiene costos: solo personal autorizado)
  * @property int $amount
  * @property ?Carbon $earned_at
  * @property ?Carbon $paid_at
@@ -40,9 +43,12 @@ class SellerCommission extends Model
     /** Atributos que registra la auditoría. Los cambios se hacen desde el dominio con forceFill. */
     protected $fillable = ['status', 'rate', 'base_amount', 'amount', 'paid_at', 'payment_reference', 'note'];
 
+    /** El detalle lleva costos: nunca sale en serializaciones. */
+    protected $hidden = ['breakdown'];
+
     /** @var array<string, mixed> */
     protected $attributes = [
-        'status' => 'pending', 'rate' => null, 'base_amount' => 0, 'amount' => 0, 'earned_at' => null,
+        'status' => 'pending', 'basis' => 'sale', 'breakdown' => null, 'rate' => null, 'base_amount' => 0, 'amount' => 0, 'earned_at' => null,
         'paid_at' => null, 'paid_by' => null, 'payment_reference' => null, 'note' => null,
     ];
 
@@ -51,6 +57,8 @@ class SellerCommission extends Model
         return [
             'status' => CommissionStatus::class,
             'rate' => 'decimal:4',
+            'basis' => CommissionBasis::class,
+            'breakdown' => 'array',
             'base_amount' => 'integer',
             'amount' => 'integer',
             'earned_at' => 'datetime',

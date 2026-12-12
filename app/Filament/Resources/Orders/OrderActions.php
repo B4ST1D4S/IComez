@@ -280,6 +280,28 @@ final class OrderActions
     }
 
     /**
+     * Costo real de mensajería que pagó la tienda (D-33). Se usa para liquidar comisiones
+     * sobre la ganancia: si la comisión está «Por pagar», se reliquida sola.
+     */
+    public static function shippingCost(): Action
+    {
+        return Action::make('shippingCost')
+            ->label('Costo de mensajería')
+            ->icon(Heroicon::OutlinedTruck)
+            ->visible(fn (Order $record) => self::can('orders.manage') && self::can('offers.view_costs') && $record->status !== OrderStatus::Cancelled)
+            ->fillForm(fn (Order $record) => ['shipping_cost' => $record->shipping_cost])
+            ->schema([
+                Fields::money('shipping_cost', 'Lo que pagó la tienda por la mensajería o la guía')
+                    ->helperText(fn (Order $record) => 'El cliente pagó '.Fields::cop($record->shipping_fee).' de envío. Vacío = se toma lo que pagó el cliente, o la tarifa de la zona si el envío fue gratis.'),
+            ])
+            ->action(fn (Order $record, array $data, Action $action) => self::run($action, 'Costo de mensajería guardado', fn () => app(SellerCommissions::class)->registerShippingCost(
+                $record,
+                filled($data['shipping_cost'] ?? null) ? (int) $data['shipping_cost'] : null,
+                self::user(),
+            )));
+    }
+
+    /**
      * Estados a los que puede pasar el pedido: hacia adelante primero; «Despachado» solo si
      * ya tiene guía o mensajero (ADR-018); los pasos hacia atrás, al final y marcados.
      *

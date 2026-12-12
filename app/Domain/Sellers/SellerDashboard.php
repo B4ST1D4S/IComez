@@ -4,6 +4,7 @@ namespace App\Domain\Sellers;
 
 use App\Domain\Analytics\Period;
 use App\Domain\Analytics\SalesAnalytics;
+use App\Enums\CommissionBasis;
 use App\Enums\CommissionStatus;
 use App\Models\Order;
 use App\Models\Product;
@@ -18,23 +19,24 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class SellerDashboard
 {
-    public function __construct(private SalesAnalytics $analytics, private SellerReferrals $referrals) {}
+    public function __construct(private SalesAnalytics $analytics, private SellerReferrals $referrals, private SellerCommissions $sellerCommissions) {}
 
     /**
-     * @return array{link: string, code: string, rate: ?string, summary: array<string, mixed>, daily: array<string, list<int|string>>, ranking: ?array{position: int, of: int}, commissions: array{due: int, paid: int, pending: int}, top_products: list<array<string, mixed>>}
+     * @return array{link: string, code: string, rate: ?string, basis: CommissionBasis, summary: array<string, mixed>, daily: array<string, list<int|string>>, ranking: ?array{position: int, of: int}, commissions: array{due: int, paid: int, pending: int}, top_products: list<array<string, mixed>>}
      */
     public function overview(User $seller, Period $period): array
     {
         $ranking = collect($this->analytics->sellerRanking($period))->filter(fn (array $row) => $row['revenue'] > 0 || $row['orders'] > 0)->values();
         $position = $ranking->search(fn (array $row) => $row['seller_id'] === $seller->id);
 
-        $commissions = SellerCommission::query()->with('order')->where('seller_id', $seller->id)->get();
+        $commissions = SellerCommission::query()->with(['order', 'seller'])->where('seller_id', $seller->id)->get();
         $rate = $this->referrals->rateFor($seller);
 
         return [
             'link' => $this->referrals->link($seller),
             'code' => $this->referrals->ensureCode($seller),
             'rate' => $rate,
+            'basis' => $seller->organization->commission_basis ?? CommissionBasis::Sale,
             'summary' => $this->analytics->summary($period, $seller->id),
             'daily' => $this->analytics->daily($period, $seller->id),
             'ranking' => $position === false ? null : ['position' => $position + 1, 'of' => $ranking->count()],
@@ -42,7 +44,7 @@ class SellerDashboard
                 'due' => (int) $commissions->where('status', CommissionStatus::Earned)->sum('amount'),
                 'paid' => (int) $commissions->where('status', CommissionStatus::Paid)->sum('amount'),
                 'pending' => (int) $commissions->where('status', CommissionStatus::Pending)
-                    ->sum(fn (SellerCommission $commission) => SellerCommissions::amount(max(0, $commission->order->subtotal - $commission->order->discount_total), $commission->rate ?? $rate)),
+                    ->sum(fn (SellerCommission $commission) => $this->sellerCommissions->estimate($commission)['amount']),
             ],
             'top_products' => $this->analytics->topProducts($period, 5, $seller->id),
         ];

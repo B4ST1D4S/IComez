@@ -3,6 +3,7 @@
 namespace App\Domain\Sellers;
 
 use App\Domain\Orders\OrderRuleException;
+use App\Enums\CommissionBasis;
 use App\Enums\CommissionStatus;
 use App\Enums\OrderStatus;
 use App\Models\Order;
@@ -12,15 +13,17 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Comisiones de vendedores (ADR-017), automáticas de punta a punta:
- * - Al crearse un pedido con vendedor nace la comisión «Pedido en curso» con el % vigente.
- * - Al completarse el pedido pasa a «Por pagar» con la base final (productos menos
- *   descuentos, sin envío), aunque se hayan sumado productos después.
+ * - Al crearse un pedido con vendedor nace la comisión «Pedido en curso» con el % y la
+ *   base (sobre la venta o sobre la ganancia, D-33) vigentes.
+ * - Al completarse el pedido pasa a «Por pagar» con la base final liquidada por
+ *   CommissionLiquidation, aunque se hayan sumado productos después.
+ * - Si después se registra el costo real de mensajería, la comisión «Por pagar» se reliquida.
  * - Al cancelarse el pedido se anula.
  * - «Pagada» la marca quien tenga el permiso commissions.manage, con su referencia.
  */
 class SellerCommissions
 {
-    public function __construct(private SellerReferrals $referrals) {}
+    public function __construct(private SellerReferrals $referrals, private CommissionLiquidation $liquidation) {}
 
     /** Abre la comisión de un pedido recién creado con vendedor. */
     public function open(Order $order): ?SellerCommission
@@ -36,6 +39,7 @@ class SellerCommissions
             'organization_id' => $order->organization_id,
             'order_id' => $order->id,
             'seller_id' => $seller->id,
+            'basis' => $order->organization->commission_basis,
             'rate' => $this->referrals->rateFor($seller),
         ])->save();
 
@@ -53,13 +57,14 @@ class SellerCommissions
 
         if ($order->status === OrderStatus::Completed && $commission->status->canTransitionTo(CommissionStatus::Earned)) {
             $rate = $commission->rate ?? $this->referrals->rateFor($commission->seller);
-            $base = max(0, $order->subtotal - $order->discount_total);
+            $liquidation = $this->liquidation->liquidate($order, $commission->basis);
 
             $commission->forceFill([
                 'status' => CommissionStatus::Earned,
                 'rate' => $rate,
-                'base_amount' => $base,
-                'amount' => self::amount($base, $rate),
+                'base_amount' => $liquidation['base'],
+                'breakdown' => $liquidation['breakdown'],
+                'amount' => self::amount($liquidation['base'], $rate),
                 'earned_at' => now(),
             ])->save();
         }
@@ -67,6 +72,170 @@ class SellerCommissions
         if ($order->status === OrderStatus::Cancelled && $commission->status->canTransitionTo(CommissionStatus::Cancelled)) {
             $commission->forceFill(['status' => CommissionStatus::Cancelled, 'note' => 'Pedido cancelado'])->save();
         }
+    }
+
+    /**
+     * Base y comisión: las liquidadas si ya se causó; si el pedido sigue en curso, una
+     * estimación con los datos de hoy.
+     *
+     * @return array{base: int, amount: int}
+     */
+    public function estimate(SellerCommission $commission): array
+    {
+        if ($commission->status !== CommissionStatus::Pending) {
+            return ['base' => $commission->base_amount, 'amount' => $commission->amount];
+        }
+
+        $base = $this->liquidation->liquidate($commission->order, $commission->basis)['base'];
+
+        return ['base' => $base, 'amount' => self::amount($base, $commission->rate ?? $this->referrals->rateFor($commission->seller))];
+    }
+
+    /**
+     * Registra el costo real de mensajería del pedido (lo que pagó la tienda) y reliquida
+     * la comisión si aún no se ha pagado. Vacío = se estima con la tarifa de la zona.
+     */
+    public function registerShippingCost(Order $order, ?int $cost, User $by): void
+    {
+        if (! $by->can('orders.manage') || ! $by->can('offers.view_costs')) {
+            throw new OrderRuleException('No tienes permiso para registrar el costo de mensajería.');
+        }
+
+        if ($cost !== null && $cost < 0) {
+            throw new OrderRuleException('El costo de mensajería no puede ser negativo.');
+        }
+
+        DB::transaction(function () use ($order, $cost): void {
+            $order->forceFill(['shipping_cost' => $cost])->save();
+
+            $commission = SellerCommission::query()->where('order_id', $order->id)->lockForUpdate()->first();
+
+            if ($commission?->status === CommissionStatus::Earned) {
+                $liquidation = $this->liquidation->liquidate($order->fresh() ?? $order, $commission->basis);
+                $commission->forceFill([
+                    'base_amount' => $liquidation['base'],
+                    'breakdown' => $liquidation['breakdown'],
+                    'amount' => self::amount($liquidation['base'], $commission->rate),
+                ])->save();
+            }
+        });
+    }
+
+    /**
+     * Vista previa del recálculo: cuántas comisiones cambian y el total antes y después.
+     *
+     * @param  iterable<SellerCommission>  $commissions
+     * @return array{count: int, changed: int, before: int, after: int}
+     */
+    public function previewRecalculation(iterable $commissions, bool $useCurrentBasis): array
+    {
+        $preview = ['count' => 0, 'changed' => 0, 'before' => 0, 'after' => 0];
+
+        foreach ($commissions as $commission) {
+            if (! self::isRecalculable($commission)) {
+                continue;
+            }
+
+            $before = $this->estimate($commission)['amount'];
+            $after = $this->recalculated($commission, $useCurrentBasis)['amount'];
+            $preview['count']++;
+            $preview['changed'] += $before !== $after || $commission->rate !== $this->referrals->rateFor($commission->seller) ? 1 : 0;
+            $preview['before'] += $before;
+            $preview['after'] += $after;
+        }
+
+        return $preview;
+    }
+
+    /**
+     * Recalcula comisiones «Pedido en curso» y «Por pagar» con el % actual del vendedor (o el
+     * general) y, si se pide, con la base actual de la organización. Pagadas y anuladas nunca
+     * se tocan. Cada comisión cambiada deja una nota con quién, cuándo y de qué % a qué %.
+     *
+     * @param  iterable<SellerCommission>  $commissions
+     * @return array{changed: int, before: int, after: int}
+     */
+    public function recalculate(iterable $commissions, User $by, bool $useCurrentBasis): array
+    {
+        if (! $by->can('commissions.manage')) {
+            throw new OrderRuleException('No tienes permiso para recalcular comisiones.');
+        }
+
+        return DB::transaction(function () use ($commissions, $by, $useCurrentBasis): array {
+            $result = ['changed' => 0, 'before' => 0, 'after' => 0];
+
+            foreach ($commissions as $commission) {
+                $locked = SellerCommission::query()->with(['order', 'seller.organization'])->lockForUpdate()->find($commission->id);
+
+                if ($locked === null || ! self::isRecalculable($locked)) {
+                    continue;
+                }
+
+                $before = $this->estimate($locked)['amount'];
+                $new = $this->recalculated($locked, $useCurrentBasis);
+
+                if ($before === $new['amount'] && $locked->rate === $new['rate'] && $locked->basis === $new['basis']) {
+                    continue;
+                }
+
+                $note = sprintf(
+                    'Recalculada el %s por %s: %s → %s%s',
+                    now()->timezone('America/Bogota')->format('d/m/Y H:i'),
+                    $by->name,
+                    self::rateLabel($locked->rate),
+                    self::rateLabel($new['rate']),
+                    $locked->basis !== $new['basis'] ? ' · '.mb_strtolower($new['basis']->getLabel()) : '',
+                );
+
+                $changes = [
+                    'rate' => $new['rate'],
+                    'basis' => $new['basis'],
+                    'note' => trim(($locked->note !== null ? $locked->note."\n" : '').$note),
+                ];
+
+                if ($locked->status === CommissionStatus::Earned) {
+                    $changes += ['base_amount' => $new['base'], 'breakdown' => $new['breakdown'], 'amount' => $new['amount']];
+                }
+
+                $locked->forceFill($changes)->save();
+                $result['changed']++;
+                $result['before'] += $before;
+                $result['after'] += $new['amount'];
+            }
+
+            return $result;
+        });
+    }
+
+    /** Solo se recalculan las que aún no se pagan ni se anulan. */
+    public static function isRecalculable(SellerCommission $commission): bool
+    {
+        return in_array($commission->status, [CommissionStatus::Pending, CommissionStatus::Earned], true);
+    }
+
+    /**
+     * Valores de la comisión con el % actual y la base elegida (sin guardar).
+     *
+     * @return array{rate: ?string, basis: CommissionBasis, base: int, breakdown: array<string, int|string|bool|null>, amount: int}
+     */
+    private function recalculated(SellerCommission $commission, bool $useCurrentBasis): array
+    {
+        $rate = $this->referrals->rateFor($commission->seller);
+        $basis = $useCurrentBasis ? ($commission->order->organization->commission_basis ?? $commission->basis) : $commission->basis;
+        $liquidation = $this->liquidation->liquidate($commission->order, $basis);
+
+        return [
+            'rate' => $rate,
+            'basis' => $basis,
+            'base' => $liquidation['base'],
+            'breakdown' => $liquidation['breakdown'],
+            'amount' => self::amount($liquidation['base'], $rate),
+        ];
+    }
+
+    private static function rateLabel(?string $rate): string
+    {
+        return $rate === null ? 'sin %' : rtrim(rtrim($rate, '0'), '.').' %';
     }
 
     /**

@@ -71,6 +71,7 @@ class ViewOrder extends ViewRecord
                 OrderActions::internalNotes(),
                 OrderActions::changePaymentMethod(),
                 OrderActions::assignSeller(),
+                OrderActions::shippingCost(),
                 OrderActions::cancel(),
             ]),
         ];

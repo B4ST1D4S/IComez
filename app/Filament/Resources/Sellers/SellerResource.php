@@ -5,11 +5,14 @@ namespace App\Filament\Resources\Sellers;
 use App\Domain\Sellers\SellerReferrals;
 use App\Enums\CommissionStatus;
 use App\Enums\OrderStatus;
+use App\Filament\Resources\SellerCommissions\SellerCommissionResource;
 use App\Filament\Resources\Sellers\Pages\ListSellers;
 use App\Filament\Support\Fields;
+use App\Models\SellerCommission;
 use App\Models\User;
 use App\Support\CurrentOrganization;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -19,6 +22,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
@@ -134,9 +138,29 @@ class SellerResource extends Resource
             ->recordActions([
                 EditAction::make()->label('Comisión y enlace')->modalWidth('md')
                     ->using(fn (User $record, array $data) => app(SellerReferrals::class)->updateSettings($record, $data['commission_rate'] ?? null, (string) $data['referral_code'])),
+                Action::make('recalculateCommissions')->label('Recalcular comisiones')->icon(Heroicon::OutlinedArrowPath)->color('warning')
+                    ->visible(fn () => auth()->user()?->can('commissions.manage') ?? false)
+                    ->modalHeading(fn (User $record) => 'Recalcular comisiones de '.$record->name)
+                    ->modalDescription('Aplica su % actual (o el general si no tiene propio) a sus comisiones «Pedido en curso» y «Por pagar». Las pagadas y anuladas nunca se tocan.')
+                    ->schema(fn (User $record) => SellerCommissionResource::recalculateSchema(self::unpaidCommissions($record)))
+                    ->modalSubmitActionLabel('Recalcular')
+                    ->action(fn (User $record, array $data) => SellerCommissionResource::runRecalculation(self::unpaidCommissions($record), $data)),
             ])
             ->emptyStateHeading('Aún no hay vendedores')
             ->emptyStateDescription('Aprueba solicitudes en «Solicitudes de vendedores» o crea usuarios con el rol Vendedor.');
+    }
+
+    /**
+     * Comisiones del vendedor que aún se pueden recalcular.
+     *
+     * @return EloquentCollection<int, SellerCommission>
+     */
+    private static function unpaidCommissions(User $seller): EloquentCollection
+    {
+        return SellerCommission::query()->with(['order', 'seller'])
+            ->where('seller_id', $seller->id)
+            ->whereIn('status', [CommissionStatus::Pending->value, CommissionStatus::Earned->value])
+            ->get();
     }
 
     public static function getPages(): array

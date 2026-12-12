@@ -84,9 +84,9 @@ final class OrderLineWriter
         }
 
         try {
-            $unitCost = $this->pricing->breakdown($variant)?->unitCost;
+            $breakdown = $this->pricing->breakdown($variant);
         } catch (InvalidPricingException) {
-            $unitCost = null;
+            $breakdown = null;
         }
 
         $item = new OrderItem;
@@ -105,7 +105,10 @@ final class OrderLineWriter
             'tax_amount' => self::includedTax($lineTotal, $taxRate),
             'fulfillment_source' => $fromOwnStock ? FulfillmentSource::OwnStock : FulfillmentSource::Supplier,
             'supplier_offer_id' => $fromOwnStock ? null : $variant->costOffer()?->id,
-            'unit_cost' => $unitCost,
+            'unit_cost' => $breakdown?->unitCost,
+            // Gastos vigentes al vender, para liquidar comisiones sobre la ganancia (D-33).
+            'unit_expenses' => $breakdown !== null ? $breakdown->fixedCosts - $breakdown->unitCost : null,
+            'expense_percent' => $breakdown?->variablePercent,
         ])->save();
 
         return $item;

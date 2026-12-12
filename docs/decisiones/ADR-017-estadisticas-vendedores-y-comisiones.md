@@ -48,3 +48,33 @@
   - La contraseña también se muestra una vez en el panel.
 - **Mis datos** (`/portal-vendedor/mis-datos`): al ingresar por primera vez el vendedor completa tipo y número de documento, correo, celular, celular adicional (opcional) y dirección. Hasta entonces el portal lo lleva a esa pantalla. Luego puede actualizarlos cuando quiera. En el panel, «Vendedores» tiene esas columnas (ocultas por defecto).
 - **Código del enlace:** corto e impredecible: iniciales de nombres y apellidos + número registrado del vendedor (contador `VEN`, sin ceros) + 3 caracteres al azar sin letras confusas. Ej.: Jhon Paredes Rosso, vendedor 1 → `/v/jpr1k7m`. Los 3 caracteres evitan adivinar el enlace de otro vendedor. Los enlaces ya compartidos conservan su código.
+
+## Comisión sobre la ganancia (D-33, 2026-12-12)
+
+La organización elige en Configuración comercial si la comisión se calcula **sobre la venta** (como hasta ahora: productos − descuentos, sin envío) o **sobre la ganancia**. La base queda fija en cada comisión al crearse el pedido (`seller_commissions.basis`): cambiar la configuración no altera pedidos en curso.
+
+Liquidación sobre la ganancia (`App\Domain\Sellers\CommissionLiquidation`):
+
+    ganancia = productos − IVA − costo del proveedor − gastos fijos por unidad − gastos % − descuentos (sin IVA) − mensajería que asume la tienda
+
+- **Costo del proveedor:** `order_items.unit_cost`, guardado al vender (incluye el IVA del proveedor cuando IComez no es responsable).
+- **Gastos fijos por unidad:** `order_items.unit_expenses`, guardado al vender: flete de entrada, empaque, pasarela fija, envío incluido en el precio y otros gastos del producto (los mismos del motor de precios).
+- **Gastos %:** `order_items.expense_percent`, guardado al vender (pasarela % + otros %), aplicado sobre el valor de la línea y redondeado hacia arriba.
+- **Descuentos:** el valor del descuento sin su parte proporcional de IVA.
+- **Mensajería:** `orders.shipping_cost` (acción «Costo de mensajería» en el pedido). Si no se registró y el envío fue gratis, se usa la tarifa de la zona; si el cliente pagó el envío, no afecta. Solo resta lo que la tienda pone de su bolsillo. Al registrarlo, una comisión «Por pagar» se reliquida; una «Pagada» no se toca.
+- **Pedidos anteriores** sin los datos guardados usan la configuración actual. Las líneas sin costo conocido quedan por fuera y se avisa en la liquidación.
+- **Sin ganancia no hay comisión** (base 0). El detalle queda en `seller_commissions.breakdown`.
+
+Visibilidad:
+- La base sobre la ganancia y el botón «Liquidación» solo los ve quien tiene `offers.view_costs`; los demás ven «Reservada».
+- El vendedor ve su %, el texto «sobre la ganancia de cada venta» y el valor de su comisión, nunca costos ni el detalle.
+- `unit_expenses`, `expense_percent`, `shipping_cost` y `breakdown` están ocultos en las serializaciones.
+
+Límites conocidos: el stock propio usa el costo de la oferta vigente, no el de su lote de inventario; las devoluciones parciales no existen todavía (un pedido cancelado anula la comisión).
+
+## Recalcular comisiones (2026-12-12)
+
+«Recalcular comisiones» (fila del vendedor en Vendedores y acción en lote en Comisiones, permiso `commissions.manage`) aplica el % actual del vendedor, o el general, a sus comisiones **«Pedido en curso» y «Por pagar»**. Las pagadas y anuladas nunca se tocan.
+- **Base:** se conserva; opcionalmente se pasa a la base actual de Configuración comercial.
+- **Vista previa:** antes de confirmar muestra cuántas cambian y el total antes → después.
+- **Al confirmar:** cada comisión cambiada guarda una nota («Recalculada el … por …: sin % → 15 %») que se ve al pasar el cursor por su estado, y queda en la auditoría. Si nada cambia, no se escribe nada.

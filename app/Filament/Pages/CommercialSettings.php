@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\CommissionBasis;
 use App\Enums\PriceRounding;
 use App\Filament\Support\Fields;
 use App\Models\Organization;
@@ -122,9 +123,12 @@ class CommercialSettings extends Page
                     ]),
 
                 Section::make('Vendedores y comisiones')
-                    ->description('Cada vendedor tiene su enlace. La comisión se calcula sobre los productos (sin envío) y queda «Por pagar» cuando el pedido se completa.')
+                    ->description('Cada vendedor tiene su enlace. La comisión queda «Por pagar» cuando el pedido se completa.')
                     ->columns(2)
                     ->schema([
+                        ToggleButtons::make('commission_basis')->label('La comisión se calcula')
+                            ->options(CommissionBasis::class)->inline()->required()->columnSpanFull()
+                            ->helperText('Sobre la ganancia: venta − IVA − costo del proveedor − gastos (flete, empaque, pasarela, envío incluido, otros) − descuentos − mensajería que asume la tienda. Si no hay ganancia, no hay comisión. Aplica a los pedidos nuevos; los anteriores conservan su base.'),
                         Fields::percent('default_commission_rate', '% de comisión general')
                             ->helperText('Vacío = sin comisión hasta definirla. Cada vendedor puede tener su propio %.'),
                         TextInput::make('referral_days')->label('Días que dura el enlace')->numeric()->integer()->minValue(1)->maxValue(180)->required()

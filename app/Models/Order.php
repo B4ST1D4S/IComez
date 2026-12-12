@@ -49,6 +49,7 @@ use Illuminate\Support\Carbon;
  * @property int $subtotal
  * @property int $discount_total
  * @property int $shipping_fee
+ * @property ?int $shipping_cost Costo real de mensajería que pagó la tienda (nunca visible al cliente ni al vendedor)
  * @property int $tax_total
  * @property int $total
  * @property string $tracking_token
@@ -100,7 +101,7 @@ class Order extends Model
     ];
 
     /** El token de seguimiento es un secreto: nunca sale en serializaciones. */
-    protected $hidden = ['tracking_token', 'ip_address', 'user_agent'];
+    protected $hidden = ['tracking_token', 'ip_address', 'user_agent', 'shipping_cost'];
 
     protected function casts(): array
     {
@@ -113,6 +114,7 @@ class Order extends Model
             'subtotal' => 'integer',
             'discount_total' => 'integer',
             'shipping_fee' => 'integer',
+            'shipping_cost' => 'integer',
             'tax_total' => 'integer',
             'total' => 'integer',
             'data_consent_at' => 'datetime',

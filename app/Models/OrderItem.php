@@ -28,6 +28,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property FulfillmentSource $fulfillment_source
  * @property ?int $supplier_offer_id
  * @property ?int $unit_cost
+ * @property ?int $unit_expenses Gastos fijos por unidad al vender (flete, empaque, pasarela fija, envío incluido, otros)
+ * @property ?string $expense_percent Gastos % sobre la venta al vender (pasarela + otros)
  * @property-read Order $order
  * @property-read ?ProductVariant $variant
  * @property-read ?SupplierOffer $supplierOffer
@@ -36,7 +38,7 @@ class OrderItem extends Model
 {
     use BelongsToOrganization;
 
-    protected $hidden = ['unit_cost', 'supplier_offer_id'];
+    protected $hidden = ['unit_cost', 'unit_expenses', 'expense_percent', 'supplier_offer_id'];
 
     protected function casts(): array
     {
@@ -47,6 +49,8 @@ class OrderItem extends Model
             'tax_rate' => 'decimal:2',
             'tax_amount' => 'integer',
             'unit_cost' => 'integer',
+            'unit_expenses' => 'integer',
+            'expense_percent' => 'decimal:4',
             'fulfillment_source' => FulfillmentSource::class,
         ];
     }

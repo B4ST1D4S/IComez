@@ -11,6 +11,7 @@ use App\Domain\Orders\CheckoutData;
 use App\Domain\Orders\OrderRuleException;
 use App\Domain\Sellers\SellerCommissions;
 use App\Domain\Sellers\SellerReferrals;
+use App\Enums\CommissionBasis;
 use App\Enums\CommissionStatus;
 use App\Enums\LogisticsStatus;
 use App\Enums\OrderStatus;
@@ -18,6 +19,7 @@ use App\Enums\PaymentMethod;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Resources\SellerCommissions\Pages\ListSellerCommissions;
 use App\Filament\Resources\Sellers\Pages\ListSellers;
+use App\Filament\Support\Fields;
 use App\Filament\Widgets\RadarWidget;
 use App\Filament\Widgets\SalesStatsOverview;
 use App\Models\Order;
@@ -30,6 +32,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 
 function sellerUser(array $attributes = []): User
 {
@@ -310,4 +313,178 @@ it('«Comisión y enlace» guarda el % propio y el código del vendedor', functi
         ->assertHasNoTableActionErrors();
 
     expect($seller->fresh()->commission_rate)->toBeNull();
+});
+
+it('sobre la ganancia liquida venta menos IVA, costo, gastos y mensajería que asume la tienda', function () {
+    $staff = actingAsRole('admin', [
+        'is_vat_responsible' => true, 'default_commission_rate' => '40', 'commission_basis' => 'profit',
+        'packaging_cost' => 2_000, 'payment_fee_percent' => '2',
+    ]);
+    $order = orderFor(sellerUser(), 119_000);
+    $item = $order->items()->sole();
+
+    expect(SellerCommission::query()->sole()->basis)->toBe(CommissionBasis::Profit)
+        ->and($item->unit_cost)->not->toBeNull()
+        ->and($item->unit_expenses)->toBeGreaterThanOrEqual(2_000)
+        ->and((float) $item->expense_percent)->toBe(2.0);
+
+    finishOrder($order, $staff);
+    $commission = SellerCommission::query()->sole();
+    // 119.000 − IVA 19.000 − costo − gastos fijos − 2 % de 119.000 (2.380); el envío lo pagó el cliente.
+    $profit = 119_000 - 19_000 - $item->unit_cost - $item->unit_expenses - 2_380;
+
+    expect($commission->status)->toBe(CommissionStatus::Earned)
+        ->and($commission->base_amount)->toBe($profit)
+        ->and($commission->amount)->toBe(intdiv($profit * 40, 100))
+        ->and($commission->breakdown['shipping_absorbed'])->toBe(0)
+        ->and($commission->breakdown['tax'])->toBe(19_000)
+        ->and($commission->breakdown['profit'])->toBe($profit);
+
+    // La mensajería costó más de lo que pagó el cliente: la diferencia sale de la ganancia y se reliquida.
+    app(SellerCommissions::class)->registerShippingCost($order->fresh(), 15_000, $staff);
+    $commission->refresh();
+
+    expect($commission->base_amount)->toBe($profit - 7_000)
+        ->and($commission->breakdown['shipping_cost_source'])->toBe('registered')
+        ->and($commission->amount)->toBe(intdiv(($profit - 7_000) * 40, 100));
+
+    // Sin ganancia no hay comisión.
+    app(SellerCommissions::class)->registerShippingCost($order->fresh(), 500_000, $staff);
+
+    expect($commission->fresh()->amount)->toBe(0)
+        ->and($commission->fresh()->breakdown['profit'])->toBeLessThan(0);
+});
+
+it('con envío gratis descuenta la tarifa de la zona y la comisión ya pagada no se toca', function () {
+    $staff = actingAsRole('admin', ['is_vat_responsible' => false, 'default_commission_rate' => '20', 'commission_basis' => 'profit']);
+    $order = orderFor(sellerUser(), 119_000);
+    $order->forceFill(['shipping_fee' => 0, 'total' => $order->subtotal])->save();
+    $item = $order->items()->sole();
+
+    finishOrder($order->fresh(), $staff);
+    $commission = SellerCommission::query()->sole();
+    $profit = 119_000 - $item->unit_cost - $item->unit_expenses - 8_000;
+
+    expect($commission->breakdown['shipping_cost_source'])->toBe('zone')
+        ->and($commission->breakdown['tax'])->toBe(0)
+        ->and($commission->base_amount)->toBe($profit);
+
+    app(SellerCommissions::class)->markPaid([$commission], $staff, 'TRX-9');
+    app(SellerCommissions::class)->registerShippingCost($order->fresh(), 50_000, $staff);
+
+    expect($commission->fresh()->base_amount)->toBe($profit)
+        ->and($order->fresh()->shipping_cost)->toBe(50_000);
+});
+
+it('cambiar la base no altera los pedidos que ya estaban en curso', function () {
+    $staff = actingAsRole('admin', ['is_vat_responsible' => true, 'default_commission_rate' => '10']);
+    $order = orderFor(sellerUser(), 119_000);
+    $staff->organization->forceFill(['commission_basis' => 'profit'])->save();
+
+    finishOrder($order, $staff);
+
+    expect(SellerCommission::query()->sole())
+        ->basis->toBe(CommissionBasis::Sale)
+        ->base_amount->toBe(119_000)
+        ->amount->toBe(11_900);
+});
+
+it('la base sobre la ganancia y su liquidación solo las ve quien puede ver costos; el vendedor ve su %', function () {
+    $staff = actingAsRole('finance', ['is_vat_responsible' => true, 'default_commission_rate' => '30', 'commission_basis' => 'profit']);
+    // Paga comisiones pero no ve costos.
+    Role::findOrCreate('commissions_only', 'web')->syncPermissions(['commissions.manage']);
+    $staff->syncRoles(['commissions_only']);
+    $admin = User::factory()->create(['organization_id' => $staff->organization_id]);
+    $admin->assignRole('admin');
+    $seller = sellerUser();
+    finishOrder(orderFor($seller), $admin);
+    $commission = SellerCommission::query()->sole();
+    Filament::setCurrentPanel('admin');
+
+    Livewire::test(ListSellerCommissions::class)
+        ->assertCanSeeTableRecords([$commission])
+        ->assertSee('Reservada')
+        ->assertTableActionHidden('breakdown', $commission);
+
+    $this->actingAs($admin);
+    Livewire::test(ListSellerCommissions::class)
+        ->assertTableActionVisible('breakdown', $commission)
+        ->mountTableAction('breakdown', $commission)
+        ->assertHasNoErrors();
+
+    $this->view('filament.commission-breakdown', [
+        'breakdown' => $commission->breakdown, 'rate' => $commission->rate, 'pending' => false,
+        'estimate' => ['base' => $commission->base_amount, 'amount' => $commission->amount],
+    ])->assertSee('Costo del proveedor')->assertSee(Fields::cop($commission->amount));
+
+    $this->actingAs($seller)->get(route('store.seller-portal'))
+        ->assertOk()
+        ->assertSee('sobre la ganancia de cada venta')
+        ->assertDontSee('Costo del proveedor');
+});
+
+it('recalcula con el % nuevo las comisiones sin pagar y nunca toca las pagadas', function () {
+    $staff = actingAsRole('admin', ['is_vat_responsible' => true]);
+    $seller = sellerUser();
+    $paid = SellerCommission::query()->where('order_id', finishOrder(orderFor($seller), $staff)->id)->sole();
+    app(SellerCommissions::class)->markPaid([$paid], $staff, 'TRX-1');
+    $earned = SellerCommission::query()->where('order_id', finishOrder(orderFor($seller), $staff)->id)->sole();
+    $pending = SellerCommission::query()->where('order_id', orderFor($seller)->id)->sole();
+
+    expect($earned->amount)->toBe(0)->and($earned->rate)->toBeNull();
+
+    $seller->forceFill(['commission_rate' => '15'])->save();
+    $all = SellerCommission::query()->with(['order', 'seller'])->get();
+
+    expect(app(SellerCommissions::class)->previewRecalculation($all, false))
+        ->toMatchArray(['count' => 2, 'changed' => 2, 'before' => 17_850, 'after' => 35_700]); // la en curso ya estimaba con el % nuevo
+
+    $result = app(SellerCommissions::class)->recalculate($all, $staff, false);
+
+    expect($result)->toBe(['changed' => 2, 'before' => 17_850, 'after' => 35_700])
+        ->and($earned->fresh())->amount->toBe(17_850)->rate->toBe('15.0000')
+        ->and($earned->fresh()->note)->toContain('sin % → 15 %')->toContain($staff->name)
+        ->and($pending->fresh()->rate)->toBe('15.0000')
+        ->and($paid->fresh())->amount->toBe(0)->status->toBe(CommissionStatus::Paid);
+
+    // Sin cambios no deja notas repetidas.
+    expect(app(SellerCommissions::class)->recalculate($all, $staff, false)['changed'])->toBe(0);
+});
+
+it('recalcular puede pasar a la base actual y exige permiso', function () {
+    $staff = actingAsRole('admin', ['is_vat_responsible' => true, 'default_commission_rate' => '10']);
+    $seller = sellerUser();
+    $commission = SellerCommission::query()->where('order_id', finishOrder(orderFor($seller), $staff)->id)->sole();
+    $staff->organization->forceFill(['commission_basis' => 'profit'])->save();
+
+    app(SellerCommissions::class)->recalculate([$commission->fresh()], $staff, true);
+
+    expect($commission->fresh())->basis->toBe(CommissionBasis::Profit)
+        ->base_amount->toBeLessThan(100_000)
+        ->and($commission->fresh()->note)->toContain('sobre la ganancia');
+
+    expect(fn () => app(SellerCommissions::class)->recalculate([$commission], $seller, false))->toThrow(OrderRuleException::class);
+});
+
+it('desde Vendedores y Comisiones se recalcula con vista previa', function () {
+    $staff = actingAsRole('admin', ['is_vat_responsible' => true]);
+    $seller = sellerUser();
+    finishOrder(orderFor($seller), $staff);
+    $seller->forceFill(['commission_rate' => '20'])->save();
+    Filament::setCurrentPanel('admin');
+
+    Livewire::test(ListSellers::class)
+        ->callTableAction('recalculateCommissions', $seller, data: ['use_current_basis' => false])
+        ->assertNotified('1 comisiones recalculadas');
+
+    expect(SellerCommission::query()->sole()->amount)->toBe(23_800);
+
+    $seller->forceFill(['commission_rate' => '10'])->save();
+    $commissions = SellerCommission::query()->get();
+
+    Livewire::test(ListSellerCommissions::class)
+        ->callTableBulkAction('recalculate', $commissions, data: ['use_current_basis' => false])
+        ->assertNotified('1 comisiones recalculadas');
+
+    expect(SellerCommission::query()->sole()->amount)->toBe(11_900);
 });

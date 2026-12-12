@@ -15,7 +15,7 @@
                 <p class="text-sm font-medium text-volt-600">Hola, {{ str($user->name)->before(' ') }} 👋</p>
                 <h1 class="mt-1 font-display text-2xl font-semibold tracking-tight sm:text-3xl">Tu panel de ventas</h1>
                 <p class="mt-1 text-sm text-ink-500">
-                    @if ($rate) Ganas <strong class="text-ink-800">{{ $rate }}</strong> de comisión sobre los productos. @else Tu % de comisión aún no está definido: pregúntale a IComez. @endif
+                    @if ($rate) Ganas <strong class="text-ink-800">{{ $rate }}</strong> de comisión {{ $overview['basis']->sellerText() }}. @else Tu % de comisión aún no está definido: pregúntale a IComez. @endif
                 </p>
             </div>
             <div class="flex gap-2">
@@ -107,7 +107,7 @@
                         <dd class="font-semibold">{{ $cop($commissions['paid']) }}</dd>
                     </div>
                 </dl>
-                <p class="mt-4 text-xs leading-relaxed text-ink-400">La comisión pasa a «por cobrar» sola cuando el pedido se entrega y se paga. Si se cancela, se anula.</p>
+                <p class="mt-4 text-xs leading-relaxed text-ink-400">La comisión pasa a «por cobrar» sola cuando el pedido se entrega y se paga. Si se cancela, se anula.@if ($overview['basis'] === \App\Enums\CommissionBasis::Profit) La ganancia es lo que le queda a la tienda después de costos, gastos, IVA, descuentos y envío; «en camino» es un estimado.@endif</p>
             </section>
 
             {{-- Pedidos por día --}}

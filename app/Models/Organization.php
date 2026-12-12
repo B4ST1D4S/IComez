@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CommissionBasis;
 use App\Enums\PriceRounding;
 use App\Enums\StorePalette;
 use App\Enums\StoreTheme;
@@ -36,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?array<string, mixed> $social_settings Botones sociales y «Descubre» (ADR-020)
  * @property ?list<string> $allowed_palettes
  * @property ?string $default_commission_rate % de comisión de vendedores (ADR-017)
+ * @property CommissionBasis $commission_basis Base de la comisión de vendedores (D-33)
  * @property int $referral_days Días que dura la atribución del enlace del vendedor
  * @property bool $auto_reprice_on_cost_increase
  * @property bool $auto_pause_out_of_stock
@@ -53,7 +55,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'name', 'slug', 'legal_name', 'tax_id', 'email', 'whatsapp_number', 'city', 'address',
     'is_vat_responsible', 'price_rounding', 'payment_fee_percent', 'payment_fee_fixed',
-    'packaging_cost', 'other_cost_percent', 'availability_stale_days', 'store_palette', 'allowed_palettes', 'default_commission_rate', 'referral_days', 'auto_reprice_on_cost_increase', 'auto_pause_out_of_stock',
+    'packaging_cost', 'other_cost_percent', 'availability_stale_days', 'store_palette', 'allowed_palettes', 'default_commission_rate', 'commission_basis', 'referral_days', 'auto_reprice_on_cost_increase', 'auto_pause_out_of_stock',
     'supplier_confirmation_hours', 'bank_name', 'bank_account_type', 'bank_account_number', 'bank_account_holder', 'bank_account_document', 'nequi_number', 'bre_b_key', 'season_category_id',
     'payment_options',
 ])]
@@ -67,7 +69,7 @@ class Organization extends Model
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'referral_days' => 30,
+    protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'commission_basis' => 'sale', 'referral_days' => 30,
         'auto_reprice_on_cost_increase' => true, 'auto_pause_out_of_stock' => true, 'supplier_confirmation_hours' => 24,
         'bank_name' => null, 'bank_account_type' => null, 'bank_account_number' => null, 'bank_account_holder' => null, 'bank_account_document' => null, 'nequi_number' => null, 'bre_b_key' => null];
 
@@ -87,6 +89,7 @@ class Organization extends Model
             'social_settings' => 'array',
             'allowed_palettes' => 'array',
             'default_commission_rate' => 'decimal:4',
+            'commission_basis' => CommissionBasis::class,
             'referral_days' => 'integer',
             'auto_reprice_on_cost_increase' => 'boolean',
             'auto_pause_out_of_stock' => 'boolean',
