@@ -9,9 +9,11 @@ use App\Models\Supplier;
 use App\Models\SupplierOffer;
 use App\Models\SupplierPriceLink;
 use App\Models\User;
+use App\Notifications\SupplierPricesSaved;
 use App\Support\WhatsApp;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 /**
@@ -121,7 +123,23 @@ class SupplierPrices
             }
         });
 
+        if ($saved > 0) {
+            $this->notifyStaff($supplier, $saved);
+        }
+
         return ['saved' => $saved, 'errors' => $errors];
+    }
+
+    /**
+     * Avisa en la campana del panel a quien maneja los catálogos (puede ver costos) que el
+     * proveedor guardó precios, para revisarlos en «Novedades del catálogo».
+     */
+    private function notifyStaff(Supplier $supplier, int $saved): void
+    {
+        $staff = User::query()->where('organization_id', $supplier->organization_id)->where('is_active', true)->get()
+            ->filter(fn (User $user) => $user->can('catalog_sync.manage'));
+
+        Notification::send($staff, new SupplierPricesSaved($supplier, $saved));
     }
 
     /**

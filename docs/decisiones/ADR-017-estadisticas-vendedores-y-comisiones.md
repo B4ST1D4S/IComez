@@ -40,3 +40,11 @@
 ## Consecuencias
 - La política de privacidad explica las visitas anónimas y la cookie del vendedor.
 - La comisión no se descuenta del precio sugerido (`sellerCommissionPercent` sigue en 0). Si se quiere incluir en el cálculo del precio, es otra decisión.
+
+## Aprobación, datos del vendedor y código del enlace (2026-12-11)
+- **Al aprobar** una solicitud se elige cómo entregar el usuario y la contraseña:
+  - **WhatsApp:** el aviso trae el botón «Enviar por WhatsApp» con el mensaje listo.
+  - **Correo:** se envía solo (`SellerWelcome`, cifrado mientras espera en la cola).
+  - La contraseña también se muestra una vez en el panel.
+- **Mis datos** (`/portal-vendedor/mis-datos`): al ingresar por primera vez el vendedor completa tipo y número de documento, correo, celular, celular adicional (opcional) y dirección. Hasta entonces el portal lo lleva a esa pantalla. Luego puede actualizarlos cuando quiera. En el panel, «Vendedores» tiene esas columnas (ocultas por defecto).
+- **Código del enlace:** corto e impredecible: iniciales de nombres y apellidos + número registrado del vendedor (contador `VEN`, sin ceros) + 3 caracteres al azar sin letras confusas. Ej.: Jhon Paredes Rosso, vendedor 1 → `/r/jpr1k7m`. Los 3 caracteres evitan adivinar el enlace de otro vendedor. Los enlaces ya compartidos conservan su código.

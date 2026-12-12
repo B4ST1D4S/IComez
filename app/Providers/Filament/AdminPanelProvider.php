@@ -37,6 +37,9 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->profile(isSimple: false)
+            // Campana de avisos: por ejemplo, cuando un proveedor guarda sus costos.
+            ->databaseNotifications()
+            ->databaseNotificationsPolling('30s')
             // Autenticación en dos pasos obligatoria para todo el personal (sección 6 y 25.1).
             ->multiFactorAuthentication([
                 AppAuthentication::make()->recoverable()->brandName('IComez'),

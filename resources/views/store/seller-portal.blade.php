@@ -18,11 +18,18 @@
                     @if ($rate) Ganas <strong class="text-ink-800">{{ $rate }}</strong> de comisión sobre los productos. @else Tu % de comisión aún no está definido: pregúntale a IComez. @endif
                 </p>
             </div>
-            <form method="post" action="{{ route('store.logout') }}">
-                @csrf
-                <button type="submit" class="btn-ghost py-2"><x-heroicon-o-arrow-right-start-on-rectangle class="size-5"/> Salir</button>
-            </form>
+            <div class="flex gap-2">
+                <a href="{{ route('store.seller-portal.profile') }}" class="btn-ghost py-2"><x-heroicon-o-identification class="size-5"/> Mis datos</a>
+                <form method="post" action="{{ route('store.logout') }}">
+                    @csrf
+                    <button type="submit" class="btn-ghost py-2"><x-heroicon-o-arrow-right-start-on-rectangle class="size-5"/> Salir</button>
+                </form>
+            </div>
         </div>
+
+        @if (session('status'))
+            <div class="mt-5 rounded-2xl bg-emerald-50 p-4 text-sm font-medium text-emerald-800">{{ session('status') }}</div>
+        @endif
 
         {{-- Enlace del vendedor --}}
         <section class="relative isolate keep-dark mt-6 overflow-hidden rounded-[1.75rem] bg-ink-950 p-5 text-white sm:p-8"

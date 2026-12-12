@@ -32,7 +32,7 @@ use Livewire\Livewire;
 
 function sellerUser(array $attributes = []): User
 {
-    $seller = User::factory()->create(array_merge(['organization_id' => app(CurrentOrganization::class)->id(), 'name' => 'Camila Ríos'], $attributes));
+    $seller = User::factory()->sellerProfileCompleted()->create(array_merge(['organization_id' => app(CurrentOrganization::class)->id(), 'name' => 'Camila Ríos'], $attributes));
     $seller->assignRole('seller');
 
     return $seller;

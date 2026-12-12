@@ -41,6 +41,7 @@ class ListCatalogChanges extends ListRecords
         return [
             'pending' => $tab('Sin revisar', fn (Builder $query) => $query->whereNull('reviewed_at')->where('type', '!=', CatalogChangeType::Discovered->value))
                 ->icon(Heroicon::OutlinedInboxStack),
+            'supplier' => $tab('Del proveedor', $ofType([CatalogChangeType::SupplierUpdate]), $pending([CatalogChangeType::SupplierUpdate]))->badgeColor('warning'),
             'cost_up' => $tab('Subió el costo', $ofType([CatalogChangeType::CostUp]), $pending([CatalogChangeType::CostUp]))->badgeColor('danger'),
             'cost_down' => $tab('Bajó el costo', $ofType([CatalogChangeType::CostDown]), $pending([CatalogChangeType::CostDown]))->badgeColor('success'),
             'created' => $tab('Nuevos en IComez', $ofType([CatalogChangeType::Created]), $pending([CatalogChangeType::Created])),

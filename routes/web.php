@@ -60,6 +60,8 @@ Route::name('store.')->middleware(TrackStoreVisit::class)->group(function (): vo
     Route::get('/vista-previa/tema/{theme}', [ThemePreviewController::class, 'start'])->middleware(['auth', 'throttle:60,1'])->name('theme-preview');
     Route::get('/vista-previa/salir', [ThemePreviewController::class, 'stop'])->middleware('auth')->name('theme-preview.stop');
     Route::get('/portal-vendedor', [SellerPortalController::class, 'show'])->middleware(['auth', 'portal:seller'])->name('seller-portal');
+    Route::get('/portal-vendedor/mis-datos', [SellerPortalController::class, 'profile'])->middleware(['auth', 'portal:seller'])->name('seller-portal.profile');
+    Route::put('/portal-vendedor/mis-datos', [SellerPortalController::class, 'updateProfile'])->middleware(['auth', 'portal:seller', 'throttle:10,1'])->name('seller-portal.profile.update');
     Route::get('/portal-vendedor/pedidos/exportar', [SellerPortalController::class, 'export'])->middleware(['auth', 'portal:seller', 'throttle:10,1'])->name('seller-portal.export');
     Route::livewire('/portal-mensajero', CourierDeliveries::class)->middleware(['auth', 'portal:courier'])->name('courier-portal');
     Route::get('/portal-proveedor', [AccountController::class, 'supplierPortal'])->middleware(['auth', 'portal:supplier'])->name('supplier-portal');

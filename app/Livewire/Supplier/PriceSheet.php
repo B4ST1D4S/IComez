@@ -80,7 +80,7 @@ class PriceSheet extends Component
         $result = $prices->record($this->supplier(), $this->rows, $this->portalUser(), $link);
         $this->problems = $result['errors'];
         $this->status = $result['saved'] > 0
-            ? "Guardamos {$result['saved']} productos. ¡Gracias! El equipo de IComez ya puede verlos."
+            ? 'Guardamos '.trans_choice('1 producto|:count productos', $result['saved']).'. ¡Gracias! El equipo de IComez ya puede verlos.'
             : ($result['errors'] === [] ? 'No había cambios por guardar.' : null);
     }
 
@@ -114,7 +114,7 @@ class PriceSheet extends Component
         $supplier = $this->supplier();
         $result = $prices->record($supplier, $prices->rowsFromSheet($supplier, $sheet), $this->portalUser(), $link);
         $this->problems = $result['errors'];
-        $this->status = "Del archivo guardamos {$result['saved']} productos.";
+        $this->status = 'Del archivo guardamos '.trans_choice('1 producto|:count productos', $result['saved']).'.';
         $this->rows = [];
     }
 

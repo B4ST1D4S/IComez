@@ -2,6 +2,7 @@
 
 namespace App\Domain\Sellers;
 
+use App\Domain\Codes\CodeGenerator;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\CurrentOrganization;
@@ -18,22 +19,62 @@ class SellerReferrals
     /** Cookie con el código del vendedor que trajo al visitante. */
     public const COOKIE = 'icomez_ref';
 
-    /** Código del vendedor; se crea la primera vez que se necesita. */
+    /** Contador del número registrado del vendedor (VEN-00001 → 1). */
+    public const CODE_PREFIX = 'VEN';
+
+    /** Caracteres al azar del enlace: sin los que se confunden al leerlos (0/o, 1/l/i). */
+    private const RANDOM_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+    /** Palabras del nombre que no cuentan como inicial. */
+    private const NAME_CONNECTORS = ['de', 'del', 'la', 'las', 'los', 'y', 'e'];
+
+    public function __construct(private CodeGenerator $codes) {}
+
+    /**
+     * Código del vendedor; se crea la primera vez que se necesita. Corto e impredecible:
+     * iniciales de sus nombres y apellidos + su número registrado (contador VEN, sin ceros)
+     * + 3 caracteres al azar. Ej.: Jhon Paredes Rosso, vendedor 1 → «jpr1k7m».
+     * Los enlaces ya compartidos conservan su código anterior.
+     */
     public function ensureCode(User $seller): string
     {
         if ($seller->referral_code !== null) {
             return $seller->referral_code;
         }
 
-        $base = Str::of($seller->name)->before(' ')->ascii()->lower()->replaceMatches('/[^a-z0-9]/', '')->limit(12, '')->toString() ?: 'vende';
+        $number = (int) Str::afterLast($this->codes->next((int) $seller->organization_id, self::CODE_PREFIX, 5), '-');
+        $base = self::initials($seller->name).$number;
 
         do {
-            $code = $base.'-'.Str::lower(Str::random(3));
+            $code = $base.self::randomSuffix();
         } while (User::query()->where('organization_id', $seller->organization_id)->where('referral_code', $code)->exists());
 
         $seller->forceFill(['referral_code' => $code])->save();
 
         return $code;
+    }
+
+    /** Iniciales en minúsculas (máximo 4): «Jhon Paredes Rosso» → «jpr». */
+    public static function initials(string $name): string
+    {
+        $initials = Str::of($name)->ascii()->lower()->replaceMatches('/[^a-z\s]/', '')->explode(' ')
+            ->filter(fn (string $word) => $word !== '' && ! in_array($word, self::NAME_CONNECTORS, true))
+            ->map(fn (string $word) => $word[0])
+            ->take(4)
+            ->implode('');
+
+        return $initials !== '' ? $initials : 'v';
+    }
+
+    private static function randomSuffix(): string
+    {
+        $suffix = '';
+
+        for ($i = 0; $i < 3; $i++) {
+            $suffix .= self::RANDOM_ALPHABET[random_int(0, strlen(self::RANDOM_ALPHABET) - 1)];
+        }
+
+        return $suffix;
     }
 
     /** Vendedor activo de la organización con ese código, o null. */

@@ -7,6 +7,7 @@ use App\Domain\CatalogSync\VercatalogoParser;
 use App\Domain\Pricing\VariantPricing;
 use App\Enums\AvailabilityStatus;
 use App\Enums\CatalogChangeType;
+use App\Filament\Resources\CatalogChanges\Pages\ListCatalogChanges;
 use App\Filament\Resources\CatalogSources\Pages\ListCatalogSources;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Suppliers\Pages\EditSupplier;
@@ -151,7 +152,7 @@ it('el proveedor guarda desde el enlace secreto sin cuenta', function () {
     Livewire::test(PriceSheet::class, ['token' => $link->token])
         ->set("rows.{$offer->id}.cost", '10000')
         ->call('save')
-        ->assertSee('Guardamos 1 productos');
+        ->assertSee('Guardamos 1 producto.');
 
     expect($offer->fresh()->cost)->toBe(10000);
 });
@@ -194,7 +195,7 @@ it('el proveedor descarga el Excel, lo llena y lo sube', function () {
 
     Livewire::test(PriceSheet::class, ['token' => $link->token])
         ->set('sheetFile', $file)
-        ->assertSee('Del archivo guardamos 1 productos');
+        ->assertSee('Del archivo guardamos 1 producto.');
 
     expect($offer->fresh()->cost)->toBe(11500)
         ->and($offer->fresh()->reported_quantity)->toBe(12);
@@ -293,4 +294,27 @@ it('el filtro «Costo pendiente» junto con «Proveedor» deja lo que falta pedi
         ->filterTable('cost_pending')
         ->assertCanSeeTableRecords([$pending->variant->product])
         ->assertCanNotSeeTableRecords([$priced->variant->product, $other->variant->product]);
+});
+
+it('cuando el proveedor guarda, quien maneja los catálogos recibe el aviso en la campana', function () {
+    $purchasing = actingAsRole('purchasing');
+    $sales = User::factory()->create(['organization_id' => $purchasing->organization_id]);
+    $sales->assignRole('sales');
+    $supplier = Supplier::factory()->create();
+    $source = CatalogSource::factory()->create(['supplier_id' => $supplier->id]);
+    $offers = [pendingOffer($supplier, ['catalog_source_id' => $source->id]), pendingOffer($supplier, ['catalog_source_id' => $source->id])];
+
+    app(SupplierPrices::class)->record($supplier, [
+        $offers[0]->id => ['cost' => '8000', 'suggested_price' => '', 'available' => true, 'quantity' => ''],
+        $offers[1]->id => ['cost' => '9000', 'suggested_price' => '', 'available' => true, 'quantity' => ''],
+    ]);
+    app(SupplierPrices::class)->record($supplier, [$offers[0]->id => ['cost' => '', 'suggested_price' => '', 'available' => true, 'quantity' => '']]);
+
+    expect($purchasing->notifications()->count())->toBe(1)
+        ->and($purchasing->notifications()->first()->data['title'])->toBe("{$supplier->name} registró precios")
+        ->and($purchasing->notifications()->first()->data['body'])->toContain('2 productos')
+        ->and($sales->notifications()->count())->toBe(0);
+
+    Livewire::test(ListCatalogChanges::class, ['activeTab' => 'supplier'])
+        ->assertCanSeeTableRecords(CatalogChange::query()->where('type', CatalogChangeType::SupplierUpdate)->get());
 });

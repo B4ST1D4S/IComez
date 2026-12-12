@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DocumentType;
 use App\Support\Permissions;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
@@ -42,6 +43,11 @@ use Spatie\Permission\Traits\HasRoles;
  * @property ?string $theme_mode light | dark | system
  * @property ?string $referral_code Código del enlace del vendedor (ADR-017)
  * @property ?string $commission_rate % de comisión propio del vendedor
+ * @property ?DocumentType $document_type Tipo de documento (vendedores)
+ * @property ?string $document_number
+ * @property ?string $phone_secondary Celular adicional (vendedores)
+ * @property ?string $address
+ * @property ?Carbon $profile_completed_at Cuándo el vendedor completó sus datos
  * @property-read ?Organization $organization
  * @property-read ?Customer $customer
  * @property-read ?Supplier $supplier
@@ -66,6 +72,11 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         'theme_mode' => null,
         'referral_code' => null,
         'commission_rate' => null,
+        'document_type' => null,
+        'document_number' => null,
+        'phone_secondary' => null,
+        'address' => null,
+        'profile_completed_at' => null,
     ];
 
     /**
@@ -76,6 +87,8 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'document_type' => DocumentType::class,
+            'profile_completed_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
             'commission_rate' => 'decimal:4',

@@ -4,12 +4,14 @@ namespace App\Filament\Resources\SellerApplications;
 
 use App\Domain\Access\AccessRuleException;
 use App\Domain\Access\Actions\ReviewSellerApplication;
+use App\Domain\Sellers\SellerCredentials;
 use App\Enums\SellerApplicationStatus;
 use App\Filament\Resources\SellerApplications\Pages\ListSellerApplications;
 use App\Models\SellerApplication;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -64,11 +66,23 @@ class SellerApplicationResource extends Resource
             ->recordActions([
                 Action::make('approve')->label('Aprobar')->icon(Heroicon::OutlinedCheck)->color('success')
                     ->visible(fn (SellerApplication $record) => $record->status === SellerApplicationStatus::Pending)
-                    ->requiresConfirmation()
-                    ->modalDescription('Se crea su usuario de vendedor con una contraseña que verás una sola vez.')
-                    ->action(function (SellerApplication $record, Action $action): void {
+                    ->modalHeading(fn (SellerApplication $record) => "Aprobar a {$record->name}")
+                    ->modalDescription('Se crea su usuario de vendedor con una contraseña que verás una sola vez. Al ingresar, deberá completar sus datos.')
+                    ->modalSubmitActionLabel('Aprobar')
+                    ->modalWidth('md')
+                    ->schema([
+                        CheckboxList::make('send_via')->label('Enviarle el usuario y la contraseña por')
+                            ->options(SellerCredentials::CHANNELS)
+                            ->default([SellerCredentials::WHATSAPP, SellerCredentials::EMAIL])
+                            ->descriptions(fn (SellerApplication $record) => [
+                                SellerCredentials::WHATSAPP => "Se abre WhatsApp con el mensaje listo para {$record->phone}.",
+                                SellerCredentials::EMAIL => "Le llega un correo a {$record->email}.",
+                            ])
+                            ->helperText('Si no eliges ninguno, solo verás los datos aquí para entregarlos tú.'),
+                    ])
+                    ->action(function (SellerApplication $record, array $data, Action $action): void {
                         try {
-                            $password = app(ReviewSellerApplication::class)->handle($record, true, self::actor());
+                            $password = (string) app(ReviewSellerApplication::class)->handle($record, true, self::actor());
                         } catch (AccessRuleException $exception) {
                             Notification::make()->danger()->title($exception->getMessage())->send();
                             $action->halt();
@@ -76,8 +90,20 @@ class SellerApplicationResource extends Resource
                             return;
                         }
 
+                        /** @var list<string> $channels */
+                        $channels = array_values($data['send_via'] ?? []);
+                        $seller = User::query()->find($record->refresh()->user_id);
+                        $whatsapp = $seller !== null ? app(SellerCredentials::class)->deliver($seller, $password, $channels) : null;
+                        $sentByEmail = $seller !== null && in_array(SellerCredentials::EMAIL, $channels, true);
+
                         Notification::make()->success()->persistent()->title('Vendedor aprobado')
-                            ->body("Usuario: {$record->email}\nContraseña: {$password}\n\nCópiala ahora: no se vuelve a mostrar. Ingresa en ".route('store.login'))
+                            ->body("Usuario: {$record->email}\nContraseña: {$password}\n\n"
+                                .($sentByEmail ? "Le enviamos el correo con sus datos.\n" : '')
+                                .'Cópiala ahora: no se vuelve a mostrar. Ingresa en '.route('store.login'))
+                            ->actions($whatsapp !== null ? [
+                                Action::make('whatsapp')->label('Enviar por WhatsApp')->button()->color('success')
+                                    ->url($whatsapp, shouldOpenInNewTab: true),
+                            ] : [])
                             ->send();
                     }),
                 Action::make('reject')->label('Rechazar')->icon(Heroicon::OutlinedXMark)->color('danger')

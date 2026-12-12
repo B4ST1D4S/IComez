@@ -6,20 +6,26 @@ use App\Domain\Access\Actions\ReviewSellerApplication;
 use App\Domain\Access\Actions\UpdateUserAccess;
 use App\Domain\Orders\Actions\PlaceOrder;
 use App\Domain\Orders\CheckoutData;
+use App\Domain\Sellers\SellerCredentials;
+use App\Domain\Sellers\SellerReferrals;
+use App\Enums\DocumentType;
 use App\Enums\PaymentMethod;
 use App\Enums\SellerApplicationStatus;
+use App\Filament\Resources\SellerApplications\Pages\ListSellerApplications;
 use App\Livewire\Store\Checkout;
 use App\Models\Customer;
 use App\Models\SellerApplication;
 use App\Models\ShippingZone;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Notifications\SellerWelcome;
 use App\Support\CurrentOrganization;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
+use Livewire\Livewire;
 use PragmaRX\Google2FA\Google2FA;
 
 beforeEach(function () {
@@ -84,7 +90,11 @@ it('Mi cuenta no muestra pedidos hechos sin sesión aunque el celular coincida',
 });
 
 it('el ingreso lleva a cada quien a su portal', function (string $role, string $route) {
-    $attributes = $role === 'supplier' ? ['supplier_id' => Supplier::factory()->create()->id] : [];
+    $attributes = match ($role) {
+        'supplier' => ['supplier_id' => Supplier::factory()->create()->id],
+        'seller' => ['profile_completed_at' => now()],
+        default => [],
+    };
     $user = portalUser($role, $attributes);
 
     $this->post(route('store.login.attempt'), ['email' => $user->email, 'password' => 'clave-segura-1'])
@@ -151,7 +161,7 @@ it('el pedido de un cliente con sesión queda en su cuenta y el checkout trae su
     $this->post(route('store.register.store'), registrationForm());
     $user = User::query()->where('email', 'laura@example.com')->sole();
 
-    Livewire\Livewire::actingAs($user)->test(Checkout::class)
+    Livewire::actingAs($user)->test(Checkout::class)
         ->assertSet('name', 'Laura Gómez')
         ->assertSet('phone', '3001112233');
 
@@ -183,7 +193,54 @@ it('la solicitud de vendedor queda por revisar y al aprobarla se crea el usuario
 
     expect($password)->toBeString()
         ->and($seller->portal())->toBe('seller')
-        ->and($application->fresh()->status)->toBe(SellerApplicationStatus::Approved);
+        ->and($application->fresh()->status)->toBe(SellerApplicationStatus::Approved)
+        // Su enlace lleva su código registrado, no su nombre.
+        ->and($seller->referral_code)->toMatch('/^pr1[a-z2-9]{3}$/');
+});
+
+it('al aprobar se elige enviar el usuario y la contraseña por WhatsApp y por correo', function () {
+    Notification::fake();
+    actingAsRole('admin');
+    $application = SellerApplication::factory()->create(['name' => 'Jhon Paredes', 'email' => 'jhon@example.com', 'phone' => '573158828248']);
+
+    Livewire::test(ListSellerApplications::class)
+        ->callTableAction('approve', $application, data: ['send_via' => [SellerCredentials::WHATSAPP, SellerCredentials::EMAIL]])
+        ->assertHasNoTableActionErrors()
+        ->assertNotified('Vendedor aprobado');
+
+    $seller = User::query()->where('email', 'jhon@example.com')->sole();
+    Notification::assertSentTo($seller, SellerWelcome::class);
+    expect($seller->referral_code)->toMatch('/^jp1[a-z2-9]{3}$/')->and(SellerReferrals::initials('Jhon Paredes de la Rosso'))->toBe('jpr');
+
+    $link = app(SellerCredentials::class)->deliver($seller, 'clave-temporal-1', [SellerCredentials::WHATSAPP]);
+    expect($link)->toStartWith('https://wa.me/573158828248?text=')
+        ->and(rawurldecode((string) $link))->toContain('Usuario: jhon@example.com')->toContain('Contraseña: clave-temporal-1');
+    Notification::assertSentToTimes($seller, SellerWelcome::class, 1);
+});
+
+it('el vendedor nuevo completa sus datos antes de usar su portal', function () {
+    $seller = portalUser('seller', ['phone' => '573001112233']);
+    $this->actingAs($seller);
+
+    $this->get(route('store.seller-portal'))->assertRedirect(route('store.seller-portal.profile'));
+    $this->get(route('store.seller-portal.profile'))->assertOk()->assertSee('Completa tus datos');
+
+    $this->put(route('store.seller-portal.profile.update'), ['document_type' => 'CC', 'document_number' => '', 'email' => $seller->email, 'phone' => '3001112233', 'address' => ''])
+        ->assertSessionHasErrors(['document_number', 'address']);
+
+    $this->put(route('store.seller-portal.profile.update'), [
+        'document_type' => 'CC', 'document_number' => '1.144.123.456', 'email' => 'Nuevo@Example.com',
+        'phone' => '300 111 2233', 'phone_secondary' => '310 987 6543', 'address' => 'Calle 10 # 5-20, Cali',
+    ])->assertRedirect(route('store.seller-portal'));
+
+    $seller->refresh();
+    expect($seller->document_type)->toBe(DocumentType::CitizenId)
+        ->and($seller->document_number)->toBe('1144123456')
+        ->and($seller->email)->toBe('nuevo@example.com')
+        ->and($seller->phone_secondary)->toBe('573109876543')
+        ->and($seller->profile_completed_at)->not->toBeNull();
+
+    $this->get(route('store.seller-portal'))->assertOk();
 });
 
 it('el administrador crea usuarios de proveedor y solo un superadministrador crea otro', function () {

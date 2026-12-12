@@ -123,6 +123,13 @@ class SellerResource extends Resource
                     ->color(fn ($state) => (int) $state > 0 ? 'warning' : null),
                 TextColumn::make('is_active')->label('Estado')->badge()
                     ->formatStateUsing(fn (bool $state) => $state ? 'Activo' : 'Inactivo')->color(fn (bool $state) => $state ? 'success' : 'gray'),
+                // Datos que el vendedor completa al ingresar por primera vez («Mis datos»).
+                TextColumn::make('document_number')->label('Documento')->searchable()->placeholder('Sin completar')
+                    ->description(fn (User $record) => $record->document_type?->getLabel())->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('phone')->label('Celular')->placeholder('—')
+                    ->description(fn (User $record) => $record->phone_secondary !== null ? "Adicional: {$record->phone_secondary}" : null)
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('address')->label('Dirección')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
                 EditAction::make()->label('Comisión y enlace')->modalWidth('md'),

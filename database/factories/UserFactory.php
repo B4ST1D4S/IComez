@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\DocumentType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -31,6 +32,20 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * Vendedor que ya completó «Mis datos» (documento, celulares y dirección).
+     */
+    public function sellerProfileCompleted(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'phone' => $attributes['phone'] ?? '573001234567',
+            'document_type' => DocumentType::CitizenId,
+            'document_number' => (string) fake()->numberBetween(10_000_000, 1_199_999_999),
+            'address' => fake()->streetAddress(),
+            'profile_completed_at' => now(),
+        ]);
     }
 
     /**
