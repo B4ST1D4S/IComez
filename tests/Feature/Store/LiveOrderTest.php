@@ -166,7 +166,7 @@ it('«Entregar en» guarda la zona y la ficha muestra envío y tiempo de llegada
         ->assertSee('24 horas');
 });
 
-it('el mensaje para terminar por WhatsApp lleva códigos, envío y total', function () {
+it('el mensaje para terminar por WhatsApp lleva códigos, enlace del producto, envío y total', function () {
     $variant = sellableVariant(price: 13_000);
     $zone = ShippingZone::factory()->create(['name' => 'Cali', 'fee' => 6_000]);
     app(CartStore::class)->add($variant->id, 2);
@@ -175,6 +175,7 @@ it('el mensaje para terminar por WhatsApp lleva códigos, envío y total', funct
 
     expect($message)->toContain('2 × ')
         ->toContain($variant->product->code)
+        ->toContain($variant->product->storeUrl())
         ->toContain('Entrega en Cali: $6.000')
         ->toContain('*Total: $32.000*');
 });

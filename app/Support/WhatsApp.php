@@ -34,7 +34,9 @@ final class WhatsApp
 
     /**
      * Lista armada en la tienda para terminar la compra por chat (ADR-013). Incluye los
-     * códigos de producto para registrar el pedido en el panel sin buscar.
+     * códigos de producto para registrar el pedido en el panel sin buscar y el enlace de
+     * cada producto: WhatsApp muestra la foto del primero como vista previa (no permite
+     * adjuntar imágenes desde un enlace wa.me).
      *
      * @param  list<CartLine>  $lines
      */
@@ -48,6 +50,7 @@ final class WhatsApp
         foreach ($lines as $line) {
             $subtotal += $line->total();
             $message[] = "• {$line->quantity} × {$line->variant->displayName()} ({$line->variant->product->code}) — ".Money::format($line->total());
+            $message[] = '  '.$line->variant->product->storeUrl();
         }
 
         if ($openOrderCode === null && $zone !== null) {
