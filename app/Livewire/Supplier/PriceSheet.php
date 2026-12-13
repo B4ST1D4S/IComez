@@ -89,7 +89,11 @@ class PriceSheet extends Component
     {
         $supplier = $this->supplier();
 
-        return Spreadsheet::download('precios-'.str($supplier->name)->slug(), SupplierPrices::COLUMNS, $prices->sheetRows($supplier, $this->link()?->offer_ids, $this->link()?->priorities() ?? []));
+        $priorities = $this->link()?->priorities() ?? [];
+
+        // Igual que en pantalla: mismo orden (prioridades) y mismo filtro («Sin precio»/«Todos», búsqueda).
+        return Spreadsheet::download('precios-'.str($supplier->name)->slug(), SupplierPrices::columns($priorities),
+            $prices->sheetRows($supplier, $this->link()?->offer_ids, $priorities, $this->onlyPending, $this->search));
     }
 
     public function updatedSheetFile(SupplierPrices $prices): void
@@ -134,6 +138,7 @@ class PriceSheet extends Component
                 'suggested_price' => $offer->reference_price !== null ? (string) $offer->reference_price : '',
                 'available' => $offer->supplier_available !== false,
                 'quantity' => $offer->reported_quantity !== null ? (string) $offer->reported_quantity : '',
+                'reference' => '',
             ];
         }
 

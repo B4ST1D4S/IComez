@@ -28,7 +28,10 @@ use Illuminate\Support\Str;
 class SupplierPrices
 {
     /** Columnas del Excel que descarga y vuelve a subir el proveedor. */
-    public const COLUMNS = ['Código', 'Producto', 'Referencia', 'Categoría', 'Costo', 'Precio sugerido al público', 'Disponible', 'Cantidad', 'Prioridad'];
+    public const COLUMNS = ['Código', 'Producto', 'Referencia', 'Categoría', 'Costo', 'Precio sugerido al público', 'Disponible', 'Cantidad'];
+
+    /** Largo máximo de la referencia que escribe el proveedor. */
+    public const MAX_REFERENCE = 60;
 
     public const MAX_AMOUNT = 100_000_000;
 
@@ -112,6 +115,14 @@ class SupplierPrices
                     continue;
                 }
 
+                // Referencia que escribió el proveedor (solo si el producto no tenía).
+                $product = $offer->variant->product ?? null;
+                $referenceAdded = $product !== null && $product->isDirty('reference');
+
+                if ($referenceAdded) {
+                    $product->save();
+                }
+
                 if ($offer->isDirty()) {
                     $oldCost = (int) $offer->getOriginal('cost');
                     $offer->supplier_updated_at = now();
@@ -119,6 +130,8 @@ class SupplierPrices
                     $offer->costChangeSource = 'supplier';
                     $offer->save();
                     $this->note($offer, $oldCost);
+                    $saved++;
+                } elseif ($referenceAdded) {
                     $saved++;
                 }
             }
@@ -171,10 +184,22 @@ class SupplierPrices
                 'suggested_price' => $row['precio_sugerido_al_publico'] ?? '',
                 'available' => $row['disponible'] ?? '',
                 'quantity' => $row['cantidad'] ?? '',
+                'reference' => $row['referencia'] ?? '',
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * Encabezados del Excel: con prioridades, la primera columna dice la prioridad de cada fila.
+     *
+     * @param  array<int, int>  $priorities
+     * @return list<string>
+     */
+    public static function columns(array $priorities = []): array
+    {
+        return $priorities !== [] ? ['Prioridad', ...self::COLUMNS] : self::COLUMNS;
     }
 
     /**
@@ -184,10 +209,14 @@ class SupplierPrices
      * @param  array<int, int>  $priorities  Oferta => prioridad del enlace (vacío = sin prioridades)
      * @return \Generator<int, list<int|string|null>>
      */
-    public function sheetRows(Supplier $supplier, ?array $only = null, array $priorities = []): \Generator
+    public function sheetRows(Supplier $supplier, ?array $only = null, array $priorities = [], bool $onlyPending = false, ?string $search = null): \Generator
     {
-        foreach ($this->query($supplier, only: $only, priorities: $priorities)->lazy(200) as $offer) {
+        // Mismo orden y filtro que la hoja en pantalla (prioridades, «Sin precio», búsqueda).
+        foreach ($this->query($supplier, $onlyPending, $search, $only, $priorities)->lazy(200) as $offer) {
+            $priority = $priorities !== [] ? ['Prioridad '.($priorities[$offer->id] ?? max($priorities) + 1)] : [];
+
             yield [
+                ...$priority,
                 $offer->code,
                 $offer->variant->product->name ?? $offer->supplier_product_name,
                 $offer->variant->product->reference ?? '',
@@ -196,7 +225,6 @@ class SupplierPrices
                 $offer->reference_price,
                 $offer->supplier_available === false ? 'No' : 'Sí',
                 $offer->reported_quantity,
-                $priorities !== [] ? 'Prioridad '.($priorities[$offer->id] ?? count(array_unique($priorities)) + 1) : '',
             ];
         }
     }
@@ -360,6 +388,18 @@ class SupplierPrices
         if ($offer->isDirty(['supplier_available', 'reported_quantity'])) {
             $available = $offer->supplier_available !== false && ($quantity === null || $quantity > 0);
             $offer->availability_status = $available ? AvailabilityStatus::ReportedAvailable : AvailabilityStatus::OutOfStock;
+        }
+
+        // El proveedor puede escribir la referencia de un producto que no la tiene (D-34).
+        $reference = trim((string) ($row['reference'] ?? ''));
+        $product = $offer->variant->product ?? null;
+
+        if ($reference !== '' && $product !== null && blank($product->reference)) {
+            if (mb_strlen($reference) > self::MAX_REFERENCE) {
+                return 'la referencia es muy larga (máximo '.self::MAX_REFERENCE.' caracteres).';
+            }
+
+            $product->reference = $reference;
         }
 
         return null;

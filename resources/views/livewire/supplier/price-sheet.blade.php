@@ -2,7 +2,7 @@
 <div>
     <h1 class="font-display text-2xl font-semibold tracking-tight">Hola, {{ $supplier->name }}</h1>
     <p class="mt-1 text-sm text-ink-500">
-        Escribe tu <strong>costo</strong> por unidad y, si quieres, el <strong>precio sugerido al público</strong>, si lo tienes <strong>disponible</strong> y cuántas unidades.
+        Escribe tu <strong>costo</strong> por unidad y, si quieres, el <strong>precio sugerido al público</strong>, si lo tienes <strong>disponible</strong> y cuántas unidades. Si un producto no tiene <strong>referencia</strong>, puedes escribirla.
         Al terminar toca <strong>Guardar</strong>. IComez revisa antes de publicar.
     </p>
 
@@ -104,7 +104,7 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td class="px-3 py-2 font-medium whitespace-nowrap">{{ $product?->reference ?: '—' }}</td>
+                                <td class="px-3 py-2 font-medium whitespace-nowrap">@if (filled($product?->reference)){{ $product->reference }}@else<input type="text" wire:model="rows.{{ $offer->id }}.reference" maxlength="60" placeholder="Escríbela" title="Tu catálogo no trae referencia: escríbela si la tienes" aria-label="Referencia" class="field h-10 w-28 text-sm">@endif</td>
                                 <td class="px-3 py-2 text-ink-600">{{ $product?->category?->name ?? '—' }}</td>
                                 <td class="px-3 py-2"><input type="text" inputmode="numeric" wire:model="rows.{{ $offer->id }}.cost" placeholder="0" aria-label="Costo" class="field h-10 w-32 text-right"></td>
                                 <td class="px-3 py-2"><input type="text" inputmode="numeric" wire:model="rows.{{ $offer->id }}.suggested_price" placeholder="Opcional" aria-label="Precio sugerido" class="field h-10 w-36 text-right"></td>

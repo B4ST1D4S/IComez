@@ -393,3 +393,67 @@ it('la hoja del proveedor siempre abre en «Sin precio» y «Todos» queda a un 
         ->set('onlyPending', false)
         ->assertSee($priced->variant->product->name);
 });
+
+it('reiniciar las pruebas de un proveedor borra sus enlaces y costos registrados y no toca a otros', function () {
+    $user = actingAsRole('admin');
+    $supplier = Supplier::factory()->create(['name' => 'Variedades Castaño']);
+    $other = Supplier::factory()->create();
+    $offer = pendingOffer($supplier);
+    $otherOffer = pendingOffer($other);
+    $prices = app(SupplierPrices::class);
+    $link = $prices->createLink($supplier, $user, [$offer->id]);
+    $prices->record($supplier, [$offer->id => ['cost' => '680000', 'suggested_price' => '900000', 'quantity' => '4']], link: $link);
+    $prices->record($other, [$otherOffer->id => ['cost' => '1000']]);
+    SupplierPriceLink::factory()->create(['supplier_id' => $other->id]);
+
+    $this->artisan('icomez:reiniciar-costos-proveedor', ['proveedor' => 'variedades castaño', '--force' => true])->assertSuccessful();
+
+    expect(SupplierPriceLink::query()->where('supplier_id', $supplier->id)->count())->toBe(0)
+        ->and($offer->fresh())->cost->toBe(0)->cost_pending->toBeTrue()->reference_price->toBeNull()->reported_quantity->toBeNull()
+        ->and(OfferCostChange::query()->where('supplier_offer_id', $offer->id)->count())->toBe(0)
+        ->and(CatalogChange::query()->where('supplier_offer_id', $offer->id)->count())->toBe(0)
+        ->and($otherOffer->fresh()->cost)->toBe(1000)
+        ->and(SupplierPriceLink::query()->where('supplier_id', $other->id)->count())->toBe(1);
+});
+
+it('el proveedor escribe la referencia de un producto que no la tiene, pero no cambia la que ya existe', function () {
+    actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $missing = pendingOffer($supplier);
+    $missing->variant->product->forceFill(['reference' => null])->save();
+    $existing = pendingOffer($supplier);
+    $existing->variant->product->forceFill(['reference' => 'ORIG-1'])->save();
+    $link = SupplierPriceLink::factory()->create(['supplier_id' => $supplier->id]);
+    auth()->logout();
+
+    Livewire::test(PriceSheet::class, ['token' => $link->token])
+        ->assertSeeHtml('wire:model="rows.'.$missing->id.'.reference"')
+        ->assertDontSeeHtml('wire:model="rows.'.$existing->id.'.reference"')
+        ->set("rows.{$missing->id}.reference", 'PR-ROJO')
+        ->call('save')
+        ->assertSee('Guardamos 1 producto.');
+
+    $result = app(SupplierPrices::class)->record($supplier, [$existing->id => ['reference' => 'OTRA']], link: $link);
+
+    expect($missing->variant->product->fresh()->reference)->toBe('PR-ROJO')
+        ->and($existing->variant->product->fresh()->reference)->toBe('ORIG-1')
+        ->and($result['saved'])->toBe(0);
+});
+
+it('el Excel sale en el mismo orden y filtro que la hoja, con la prioridad primero', function () {
+    $user = actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $first = pendingOffer($supplier);
+    $second = pendingOffer($supplier);
+    $priced = pendingOffer($supplier);
+    $priced->forceFill(['cost' => 5_000, 'cost_pending' => false])->save();
+    $prices = app(SupplierPrices::class);
+    $prices->requestPrices($supplier, $user, [$second->id, $priced->id]);
+    $link = $prices->requestPrices($supplier, $user, [$first->id])['link']->fresh();
+
+    $rows = iterator_to_array($prices->sheetRows($supplier, $link->offer_ids, $link->priorities(), onlyPending: true), false);
+
+    expect(SupplierPrices::columns($link->priorities())[0])->toBe('Prioridad')
+        ->and(array_column($rows, 1))->toBe([$second->code, $first->code])
+        ->and(array_column($rows, 0))->toBe(['Prioridad 1', 'Prioridad 2']);
+});
