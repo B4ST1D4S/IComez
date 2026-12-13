@@ -137,3 +137,4 @@ Al descargar las fotos del proveedor, `ImageOptimizer` las convierte a WebP con 
 - **Productos que ya estaban:** no se repiten. Si el enlace vigente es de todos los productos, no hay nada que sumar.
 - **Hoja del proveedor:** muestra una sección por prioridad («Prioridad 1: empieza por aquí»…), y el Excel lleva la columna «Prioridad».
 - **Mensaje de WhatsApp:** dice cuántos productos se agregaron y en qué prioridad.
+- La hoja del proveedor siempre abre filtrada en **«Sin precio»**; «Todos» queda a un toque (2026-12-12).

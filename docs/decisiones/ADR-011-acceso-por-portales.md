@@ -31,3 +31,13 @@
 ## Pendiente
 - El correo de recuperación necesita un servicio de correo real en producción (hoy `MAIL_MAILER=log`).
 - Los portales de vendedor y proveedor son por ahora una página de bienvenida con datos básicos; sus funciones llegan en sus fases.
+
+## Entrega de usuario y contraseña desde «Usuarios» (2026-12-12)
+
+Al **crear un usuario** o generarle una **nueva contraseña**, el formulario trae «Enviar usuario y contraseña por: WhatsApp / Correo» (ambos marcados por defecto).
+- **Correo:** se envía solo (`AccountCredentialsMail`, cifrado en la cola).
+- **WhatsApp:** el aviso trae el botón «Enviar por WhatsApp» con el mensaje listo al celular del usuario.
+- **Enlace de ingreso:** el panel para el personal y la tienda («Ingresar») para proveedores, vendedores y clientes.
+- La contraseña se sigue mostrando una sola vez en el aviso.
+
+El envío automático por WhatsApp queda para más adelante (`App\Domain\Access\AccountCredentials`).

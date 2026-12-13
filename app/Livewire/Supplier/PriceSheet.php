@@ -59,7 +59,8 @@ class PriceSheet extends Component
         $this->token = $token;
         $supplier = $this->supplier();
         $this->supplierId = $supplier->id;
-        $this->onlyPending = app(SupplierPrices::class)->pendingCount($supplier, $this->link()?->offer_ids) > 0;
+        // Siempre abre en «Sin precio»: lo que falta primero. «Todos» queda a un toque.
+        $this->onlyPending = true;
     }
 
     public function updatedOnlyPending(): void

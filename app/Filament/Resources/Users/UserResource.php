@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users;
 
 use App\Domain\Access\AccessRuleException;
+use App\Domain\Access\AccountCredentials;
 use App\Domain\Access\Actions\CreateUserAccount;
 use App\Domain\Access\Actions\UpdateUserAccess;
 use App\Filament\Resources\Users\Pages\ManageUsers;
@@ -13,6 +14,7 @@ use App\Support\Permissions;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -92,11 +94,12 @@ class UserResource extends Resource
                 TextInput::make('email')->label('Correo (usuario para ingresar)')->email()->required()->maxLength(160),
                 TextInput::make('phone')->label('Celular')->tel()->maxLength(20)->helperText('Obligatorio para vendedores y clientes.'),
                 ...self::roleFields(),
+                self::deliveryField(),
             ])
             ->action(function (array $data, Action $action): void {
                 self::run($action, function () use ($data): void {
                     $created = app(CreateUserAccount::class)->handle($data['name'], $data['email'], $data['phone'] ?? null, $data['role'], self::actor(), isset($data['supplier_id']) ? (int) $data['supplier_id'] : null);
-                    self::showPassword($created['user'], $created['password']);
+                    self::showPassword($created['user'], $created['password'], $data['send_via'] ?? []);
                 });
             });
     }
@@ -123,9 +126,19 @@ class UserResource extends Resource
             ->label('Nueva contraseña')
             ->icon(Heroicon::OutlinedArrowPath)
             ->color('gray')
-            ->requiresConfirmation()
+            ->modalHeading(fn (User $record) => 'Nueva contraseña para '.$record->name)
             ->modalDescription('Se genera una contraseña nueva y la actual deja de funcionar.')
-            ->action(fn (User $record, Action $action) => self::run($action, fn () => self::showPassword($record, app(UpdateUserAccess::class)->resetPassword($record, self::actor()))));
+            ->schema([self::deliveryField()])
+            ->modalSubmitActionLabel('Generar contraseña')
+            ->action(fn (User $record, array $data, Action $action) => self::run($action, fn () => self::showPassword($record, app(UpdateUserAccess::class)->resetPassword($record, self::actor()), $data['send_via'] ?? [], isReset: true)));
+    }
+
+    /** Por dónde entregar el usuario y la contraseña (WhatsApp con mensaje listo y/o correo). */
+    private static function deliveryField(): CheckboxList
+    {
+        return CheckboxList::make('send_via')->label('Enviar usuario y contraseña por')
+            ->options(AccountCredentials::CHANNELS)->default([AccountCredentials::WHATSAPP, AccountCredentials::EMAIL])
+            ->columns(2)->helperText('Correo: se envía solo. WhatsApp: te dejamos el mensaje listo al número del celular para que lo envíes.');
     }
 
     /** @return list<Field> */
@@ -142,11 +155,20 @@ class UserResource extends Resource
         ];
     }
 
-    private static function showPassword(User $user, string $password): void
+    /** @param  list<string>  $channels */
+    private static function showPassword(User $user, string $password, array $channels = [], bool $isReset = false): void
     {
+        $delivery = app(AccountCredentials::class)->deliver($user, $password, $channels, $isReset);
+
         Notification::make()->success()->persistent()
             ->title('Contraseña de '.$user->name)
-            ->body("Usuario: {$user->email}\nContraseña: {$password}\n\nCópiala ahora: no se vuelve a mostrar. Entra por ".($user->isStaff() ? url('/admin') : route('store.login')))
+            ->body("Usuario: {$user->email}\nContraseña: {$password}\n\n"
+                .($delivery['emailed'] ? "Se envió por correo a {$user->email}. " : '')
+                .'Cópiala ahora: no se vuelve a mostrar. Entra por '.AccountCredentials::loginUrl($user))
+            ->actions($delivery['whatsapp'] !== null ? [
+                Action::make('whatsapp')->label('Enviar por WhatsApp')->button()->color('success')
+                    ->url($delivery['whatsapp'], shouldOpenInNewTab: true),
+            ] : [])
             ->send();
     }
 

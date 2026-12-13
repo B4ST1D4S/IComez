@@ -378,3 +378,18 @@ it('desde Productos la segunda solicitud avisa que se sumó al enlace vigente', 
 
     expect(SupplierPriceLink::query()->where('supplier_id', $supplier->id)->count())->toBe(1);
 });
+
+it('la hoja del proveedor siempre abre en «Sin precio» y «Todos» queda a un toque', function () {
+    actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $priced = pendingOffer($supplier);
+    $priced->forceFill(['cost' => 50_000, 'cost_pending' => false])->save();
+    $link = SupplierPriceLink::factory()->create(['supplier_id' => $supplier->id]);
+    auth()->logout();
+
+    Livewire::test(PriceSheet::class, ['token' => $link->token])
+        ->assertSet('onlyPending', true)
+        ->assertSee('No tienes productos sin precio')
+        ->set('onlyPending', false)
+        ->assertSee($priced->variant->product->name);
+});

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Access\AccessRuleException;
+use App\Domain\Access\AccountCredentials;
 use App\Domain\Access\Actions\CreateUserAccount;
 use App\Domain\Access\Actions\ReviewSellerApplication;
 use App\Domain\Access\Actions\UpdateUserAccess;
@@ -12,12 +13,14 @@ use App\Enums\DocumentType;
 use App\Enums\PaymentMethod;
 use App\Enums\SellerApplicationStatus;
 use App\Filament\Resources\SellerApplications\Pages\ListSellerApplications;
+use App\Filament\Resources\Users\Pages\ManageUsers;
 use App\Livewire\Store\Checkout;
 use App\Models\Customer;
 use App\Models\SellerApplication;
 use App\Models\ShippingZone;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Notifications\AccountCredentialsMail;
 use App\Notifications\SellerWelcome;
 use App\Support\CurrentOrganization;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -290,4 +293,32 @@ it('el correo para restablecer la contraseña sale en español y con el enlace d
 
         return true;
     });
+});
+
+it('al crear un usuario o darle nueva contraseña se envían sus datos por correo y queda listo el WhatsApp', function () {
+    Notification::fake();
+    actingAsRole('admin');
+    Filament::setCurrentPanel('admin');
+
+    Livewire::test(ManageUsers::class)
+        ->callTableAction('createUser', data: [
+            'name' => 'Juan Martín', 'email' => 'juanmartin@example.com', 'phone' => '573142166210', 'role' => 'seller',
+            'send_via' => [AccountCredentials::WHATSAPP, AccountCredentials::EMAIL],
+        ])
+        ->assertHasNoTableActionErrors()
+        ->assertNotified('Contraseña de Juan Martín');
+
+    $user = User::query()->where('email', 'juanmartin@example.com')->sole();
+    Notification::assertSentTo($user, AccountCredentialsMail::class, fn (AccountCredentialsMail $mail) => ! $mail->isReset && strlen($mail->password) >= 10);
+
+    $delivery = app(AccountCredentials::class)->deliver($user, 'clave-temporal-2', [AccountCredentials::WHATSAPP]);
+    expect($delivery['emailed'])->toBeFalse()
+        ->and($delivery['whatsapp'])->toStartWith('https://wa.me/573142166210?text=')
+        ->and(rawurldecode((string) $delivery['whatsapp']))->toContain('Usuario: juanmartin@example.com')->toContain('Contraseña: clave-temporal-2')->toContain(route('store.login'));
+
+    Livewire::test(ManageUsers::class)
+        ->callTableAction('resetPassword', $user, data: ['send_via' => [AccountCredentials::EMAIL]])
+        ->assertNotified('Contraseña de Juan Martín');
+
+    Notification::assertSentTo($user, AccountCredentialsMail::class, fn (AccountCredentialsMail $mail) => $mail->isReset);
 });
