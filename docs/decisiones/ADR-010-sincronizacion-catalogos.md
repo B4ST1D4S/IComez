@@ -129,3 +129,11 @@ Al descargar las fotos del proveedor, `ImageOptimizer` las convierte a WebP con 
 - **Edición rápida.** El equipo con `offers.manage` puede escribir el costo directamente en la columna «Costo» de la tabla de Productos.
 - **Elegir qué productos se le piden** (2026-12-11). En Productos, filtra por «Proveedor» y «Costo pendiente» (o la pestaña «Costo pendiente»), selecciona y usa la acción masiva «Pedir costos al proveedor». El enlace guarda la lista (`supplier_price_links.offer_ids`): el proveedor solo ve, descarga y cambia esos productos. Desde la ficha del proveedor o del catálogo el enlace sigue incluyendo todos sus productos.
 - **La hoja y el Excel muestran la referencia y la categoría** de cada producto (solo lectura).
+
+## Un solo enlace vigente por proveedor, con prioridades (D-34, 2026-12-12)
+
+«Pedir costos al proveedor» ya no crea un enlace nuevo si el proveedor tiene uno vigente:
+- **Productos nuevos:** se suman al mismo enlace como «Prioridad 2», «Prioridad 3»… (`supplier_price_links.offer_groups`), y la fecha de vencimiento no cambia. Solo se crea un enlace nuevo cuando el anterior venció.
+- **Productos que ya estaban:** no se repiten. Si el enlace vigente es de todos los productos, no hay nada que sumar.
+- **Hoja del proveedor:** muestra una sección por prioridad («Prioridad 1: empieza por aquí»…), y el Excel lleva la columna «Prioridad».
+- **Mensaje de WhatsApp:** dice cuántos productos se agregaron y en qué prioridad.

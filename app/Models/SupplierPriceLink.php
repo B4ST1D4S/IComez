@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
  * @property int $supplier_id
  * @property string $token
  * @property ?list<int> $offer_ids Productos (ofertas) elegidos para este enlace; null = todos los del proveedor
+ * @property ?list<list<int>> $offer_groups Productos por solicitud mientras el enlace está vigente: [0] = Prioridad 1… (D-34)
  * @property Carbon $expires_at
  * @property ?int $created_by
  * @property ?Carbon $last_used_at
@@ -27,7 +28,7 @@ use Illuminate\Support\Str;
  * @property-read Supplier $supplier
  * @property-read Organization $organization
  */
-#[Fillable(['supplier_id', 'offer_ids', 'expires_at', 'created_by'])]
+#[Fillable(['supplier_id', 'offer_ids', 'offer_groups', 'expires_at', 'created_by'])]
 class SupplierPriceLink extends Model
 {
     use BelongsToOrganization;
@@ -52,6 +53,7 @@ class SupplierPriceLink extends Model
     {
         return [
             'offer_ids' => 'array',
+            'offer_groups' => 'array',
             'expires_at' => 'datetime',
             'last_used_at' => 'datetime',
             'saved_count' => 'integer',
@@ -73,6 +75,31 @@ class SupplierPriceLink extends Model
     public function isExpired(): bool
     {
         return $this->expires_at->isPast();
+    }
+
+    /**
+     * Prioridad de cada producto del enlace (id de oferta => 1, 2, 3…). Vacío si el enlace
+     * tuvo una sola solicitud: entonces no se muestran prioridades.
+     *
+     * @return array<int, int>
+     */
+    public function priorities(): array
+    {
+        $groups = $this->offer_groups ?? [];
+
+        if (count($groups) < 2) {
+            return [];
+        }
+
+        $priorities = [];
+
+        foreach ($groups as $index => $ids) {
+            foreach ($ids as $id) {
+                $priorities[(int) $id] ??= $index + 1;
+            }
+        }
+
+        return $priorities;
     }
 
     public function publicUrl(): string

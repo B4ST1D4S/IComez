@@ -28,7 +28,7 @@ use Illuminate\Support\Str;
 class SupplierPrices
 {
     /** Columnas del Excel que descarga y vuelve a subir el proveedor. */
-    public const COLUMNS = ['Código', 'Producto', 'Referencia', 'Categoría', 'Costo', 'Precio sugerido al público', 'Disponible', 'Cantidad'];
+    public const COLUMNS = ['Código', 'Producto', 'Referencia', 'Categoría', 'Costo', 'Precio sugerido al público', 'Disponible', 'Cantidad', 'Prioridad'];
 
     public const MAX_AMOUNT = 100_000_000;
 
@@ -38,9 +38,10 @@ class SupplierPrices
      * Ofertas activas del proveedor para la hoja (las pendientes de costo primero).
      *
      * @param  ?list<int>  $only  Ofertas elegidas para el enlace (null = todas las del proveedor)
+     * @param  array<int, int>  $priorities  Oferta => prioridad del enlace (vacío = sin prioridades)
      * @return Builder<SupplierOffer>
      */
-    public function query(Supplier $supplier, bool $onlyPending = false, ?string $search = null, ?array $only = null): Builder
+    public function query(Supplier $supplier, bool $onlyPending = false, ?string $search = null, ?array $only = null, array $priorities = []): Builder
     {
         return SupplierOffer::query()
             ->where('supplier_id', $supplier->id)
@@ -55,6 +56,10 @@ class SupplierPrices
                     ->orWhereHas('variant.product', fn (Builder $product) => $product->whereRaw('lower(name) like ?', [$term])->orWhereRaw('lower(reference) like ?', [$term])));
             })
             ->with(['variant.product.images', 'variant.product.category'])
+            // Con varias solicitudes en el mismo enlace: Prioridad 1 primero, luego 2, 3…
+            ->when($priorities !== [], fn (Builder $query) => $query->orderByRaw(
+                'case '.implode(' ', array_map(fn (int $id, int $priority) => "when id = {$id} then {$priority}", array_keys($priorities), $priorities)).' else '.(max($priorities) + 1).' end'
+            ))
             ->orderByDesc('cost_pending')
             ->orderBy('supplier_product_name')
             ->orderBy('id');
@@ -176,11 +181,12 @@ class SupplierPrices
      * Filas para el Excel que descarga el proveedor.
      *
      * @param  ?list<int>  $only  Ofertas elegidas para el enlace (null = todas)
+     * @param  array<int, int>  $priorities  Oferta => prioridad del enlace (vacío = sin prioridades)
      * @return \Generator<int, list<int|string|null>>
      */
-    public function sheetRows(Supplier $supplier, ?array $only = null): \Generator
+    public function sheetRows(Supplier $supplier, ?array $only = null, array $priorities = []): \Generator
     {
-        foreach ($this->query($supplier, only: $only)->lazy(200) as $offer) {
+        foreach ($this->query($supplier, only: $only, priorities: $priorities)->lazy(200) as $offer) {
             yield [
                 $offer->code,
                 $offer->variant->product->name ?? $offer->supplier_product_name,
@@ -190,6 +196,7 @@ class SupplierPrices
                 $offer->reference_price,
                 $offer->supplier_available === false ? 'No' : 'Sí',
                 $offer->reported_quantity,
+                $priorities !== [] ? 'Prioridad '.($priorities[$offer->id] ?? count(array_unique($priorities)) + 1) : '',
             ];
         }
     }
@@ -198,6 +205,19 @@ class SupplierPrices
      * @param  ?list<int>  $offerIds  Productos elegidos (ofertas del proveedor); null = todos los suyos
      */
     public function createLink(Supplier $supplier, User $user, ?array $offerIds = null): SupplierPriceLink
+    {
+        return $this->requestPrices($supplier, $user, $offerIds)['link'];
+    }
+
+    /**
+     * Pide costos al proveedor (D-34). Si ya tiene un enlace vigente, no crea otro: suma los
+     * productos nuevos al mismo enlace como la siguiente prioridad (Prioridad 2, 3…) y
+     * conserva la fecha de vencimiento. Solo crea un enlace nuevo cuando el anterior venció.
+     *
+     * @param  ?list<int>  $offerIds  Productos elegidos (ofertas del proveedor); null = todos los suyos
+     * @return array{link: SupplierPriceLink, reused: bool, added: int, priority: ?int}
+     */
+    public function requestPrices(Supplier $supplier, User $user, ?array $offerIds = null): array
     {
         if (! $user->can('offers.manage')) {
             throw new CatalogSyncException('No tienes permiso para pedir costos al proveedor.');
@@ -212,12 +232,57 @@ class SupplierPrices
             }
         }
 
-        return SupplierPriceLink::query()->create(['supplier_id' => $supplier->id, 'offer_ids' => $offerIds, 'created_by' => $user->id]);
+        return DB::transaction(function () use ($supplier, $user, $offerIds): array {
+            $active = SupplierPriceLink::query()->where('supplier_id', $supplier->id)
+                ->where('expires_at', '>', now())->latest('id')->lockForUpdate()->first();
+
+            if ($active === null) {
+                $link = SupplierPriceLink::query()->create([
+                    'supplier_id' => $supplier->id, 'offer_ids' => $offerIds,
+                    'offer_groups' => $offerIds !== null ? [$offerIds] : null, 'created_by' => $user->id,
+                ]);
+
+                return ['link' => $link, 'reused' => false, 'added' => $offerIds !== null ? count($offerIds) : 0, 'priority' => null];
+            }
+
+            // El enlace vigente ya es de todos los productos: no hay nada que sumar.
+            if ($active->offer_ids === null) {
+                return ['link' => $active, 'reused' => true, 'added' => 0, 'priority' => null];
+            }
+
+            $groups = $active->offer_groups ?? [$active->offer_ids];
+
+            // Ahora se piden todos: el enlace pasa a mostrar todo, con las prioridades primero.
+            if ($offerIds === null) {
+                $active->forceFill(['offer_ids' => null, 'offer_groups' => $groups])->save();
+
+                return ['link' => $active, 'reused' => true, 'added' => 0, 'priority' => null];
+            }
+
+            $new = array_values(array_diff($offerIds, $active->offer_ids));
+
+            if ($new === []) {
+                return ['link' => $active, 'reused' => true, 'added' => 0, 'priority' => null];
+            }
+
+            $groups[] = $new;
+            $active->forceFill(['offer_ids' => array_merge($active->offer_ids, $new), 'offer_groups' => $groups])->save();
+
+            return ['link' => $active, 'reused' => true, 'added' => count($new), 'priority' => count($groups)];
+        });
     }
 
-    public function message(SupplierPriceLink $link): string
+    public function message(SupplierPriceLink $link, ?int $priority = null, int $added = 0): string
     {
         $pending = $this->pendingCount($link->supplier, $link->offer_ids);
+
+        // Solicitud sumada al enlace vigente: mismo enlace, se avisa qué hay de nuevo.
+        if ($priority !== null && $added > 0) {
+            return "Hola {$link->supplier->name}, te escribe IComez. Te agregamos {$added} productos más en el mismo enlace, "
+                ."en la sección «Prioridad {$priority}».\n\n"
+                ."Regístralos aquí:\n{$link->publicUrl()}\n\n"
+                .'Si puedes, empieza por «Prioridad 1». El enlace vence el '.$link->expires_at->timezone('America/Bogota')->format('d/m/Y').'. ¡Gracias!';
+        }
 
         return "Hola {$link->supplier->name}, te escribe IComez. Para vender tus productos necesitamos tus precios"
             .($pending > 0 ? " ({$pending} productos pendientes)" : '').".\n\n"
@@ -227,13 +292,15 @@ class SupplierPrices
     }
 
     /** Enlace wa.me al WhatsApp del contacto principal del proveedor, o para elegir contacto. */
-    public function whatsappLink(SupplierPriceLink $link): string
+    public function whatsappLink(SupplierPriceLink $link, ?int $priority = null, int $added = 0): string
     {
         $contact = $link->supplier->primaryContact ?? $link->supplier->contacts()->first();
         $digits = preg_replace('/\D+/', '', (string) ($contact?->whatsapp ?: $contact?->phone)) ?? '';
         $number = strlen($digits) === 10 ? '57'.$digits : $digits;
 
-        return WhatsApp::link($number !== '' ? $number : null, $this->message($link)) ?? WhatsApp::share($this->message($link));
+        $message = $this->message($link, $priority, $added);
+
+        return WhatsApp::link($number !== '' ? $number : null, $message) ?? WhatsApp::share($message);
     }
 
     /** Correo del contacto principal (o el primero que tenga), si hay. */

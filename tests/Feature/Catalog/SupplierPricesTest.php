@@ -318,3 +318,63 @@ it('cuando el proveedor guarda, quien maneja los catálogos recibe el aviso en l
     Livewire::test(ListCatalogChanges::class, ['activeTab' => 'supplier'])
         ->assertCanSeeTableRecords(CatalogChange::query()->where('type', CatalogChangeType::SupplierUpdate)->get());
 });
+
+it('con un enlace vigente no crea otro: suma la nueva solicitud como Prioridad 2 y la hoja la separa', function () {
+    $user = actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $first = pendingOffer($supplier);
+    $second = pendingOffer($supplier);
+    $third = pendingOffer($supplier);
+    $prices = app(SupplierPrices::class);
+
+    $created = $prices->requestPrices($supplier, $user, [$first->id]);
+    $added = $prices->requestPrices($supplier, $user, [$first->id, $second->id]);
+    $again = $prices->requestPrices($supplier, $user, [$second->id]);
+
+    expect($created['reused'])->toBeFalse()
+        ->and($added)->toMatchArray(['reused' => true, 'added' => 1, 'priority' => 2])
+        ->and($added['link']->id)->toBe($created['link']->id)
+        ->and($again)->toMatchArray(['reused' => true, 'added' => 0, 'priority' => null])
+        ->and(SupplierPriceLink::query()->where('supplier_id', $supplier->id)->count())->toBe(1);
+
+    $link = $created['link']->fresh();
+    expect($link->offer_ids)->toBe([$first->id, $second->id])
+        ->and($link->priorities())->toBe([$first->id => 1, $second->id => 2])
+        ->and($link->expires_at->equalTo($created['link']->expires_at))->toBeTrue()
+        ->and($prices->message($link, 2, 1))->toContain('Prioridad 2')->toContain($link->publicUrl());
+
+    auth()->logout();
+    $this->get(route('supplier.prices', $link->token))->assertOk()
+        ->assertSeeInOrder(['Prioridad 1', $first->variant->product->name, 'Prioridad 2', $second->variant->product->name])
+        ->assertDontSee($third->variant->product->name);
+});
+
+it('cuando el enlace venció, la nueva solicitud crea un enlace nuevo', function () {
+    $user = actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $offer = pendingOffer($supplier);
+    $old = SupplierPriceLink::factory()->expired()->create(['supplier_id' => $supplier->id, 'offer_ids' => [$offer->id]]);
+
+    $request = app(SupplierPrices::class)->requestPrices($supplier, $user, [$offer->id]);
+
+    expect($request['reused'])->toBeFalse()
+        ->and($request['link']->id)->not->toBe($old->id)
+        ->and($request['link']->priorities())->toBe([]);
+});
+
+it('desde Productos la segunda solicitud avisa que se sumó al enlace vigente', function () {
+    actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $first = pendingOffer($supplier);
+    $second = pendingOffer($supplier);
+
+    Livewire::test(ListProducts::class)
+        ->callTableBulkAction('requestSupplierPrices', [$first->variant->product], ['supplier_id' => $supplier->id, 'send_email' => false])
+        ->assertNotified('Enlace listo para '.$supplier->name);
+
+    Livewire::test(ListProducts::class)
+        ->callTableBulkAction('requestSupplierPrices', [$second->variant->product], ['supplier_id' => $supplier->id, 'send_email' => false])
+        ->assertNotified('Se sumaron 1 productos como «Prioridad 2» al enlace vigente');
+
+    expect(SupplierPriceLink::query()->where('supplier_id', $supplier->id)->count())->toBe(1);
+});

@@ -86,7 +86,8 @@ final class SupplierPriceActions
         abort_unless($user instanceof User, 403);
 
         try {
-            $link = $prices->createLink($supplier, $user, $offerIds);
+            $request = $prices->requestPrices($supplier, $user, $offerIds);
+            $link = $request['link'];
         } catch (CatalogSyncException $exception) {
             Notification::make()->danger()->title($exception->getMessage())->send();
 
@@ -101,14 +102,21 @@ final class SupplierPriceActions
         }
 
         $count = $link->offer_ids !== null ? count($link->offer_ids).' productos. ' : '';
+        $until = $link->expires_at->timezone('America/Bogota')->format('d/m/Y');
+        // Enlace vigente reutilizado (D-34): se dice qué se sumó y en qué prioridad.
+        $title = match (true) {
+            ! $request['reused'] => 'Enlace listo para '.$supplier->name,
+            $request['priority'] !== null => "Se sumaron {$request['added']} productos como «Prioridad {$request['priority']}» al enlace vigente",
+            default => 'Esos productos ya estaban en el enlace vigente de '.$supplier->name,
+        };
 
         Notification::make()->success()->persistent()
-            ->title('Enlace listo para '.$supplier->name)
-            ->body($count.($emailed ? "Se envió por correo a {$email}. " : '')
+            ->title($title)
+            ->body($count.($request['reused'] ? "Mismo enlace, vence el {$until}. " : '').($emailed ? "Se envió por correo a {$email}. " : '')
                 .'Envíalo por WhatsApp o cópialo: '.$link->publicUrl())
             ->actions([
                 Action::make('whatsapp')->label('Enviar por WhatsApp')->button()->color('success')
-                    ->url($prices->whatsappLink($link), shouldOpenInNewTab: true),
+                    ->url($prices->whatsappLink($link, $request['priority'], $request['added']), shouldOpenInNewTab: true),
                 Action::make('open')->label('Abrir la hoja')->link()
                     ->url($link->publicUrl(), shouldOpenInNewTab: true),
             ])

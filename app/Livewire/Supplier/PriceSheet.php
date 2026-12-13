@@ -88,7 +88,7 @@ class PriceSheet extends Component
     {
         $supplier = $this->supplier();
 
-        return Spreadsheet::download('precios-'.str($supplier->name)->slug(), SupplierPrices::COLUMNS, $prices->sheetRows($supplier, $this->link()?->offer_ids));
+        return Spreadsheet::download('precios-'.str($supplier->name)->slug(), SupplierPrices::COLUMNS, $prices->sheetRows($supplier, $this->link()?->offer_ids, $this->link()?->priorities() ?? []));
     }
 
     public function updatedSheetFile(SupplierPrices $prices): void
@@ -124,7 +124,8 @@ class PriceSheet extends Component
         $supplier = $this->supplier();
         $expired = $link?->isExpired() ?? false;
 
-        $offers = $expired ? null : $prices->query($supplier, $this->onlyPending, $this->search, $link?->offer_ids)->paginate(self::PER_PAGE);
+        $priorities = $link?->priorities() ?? [];
+        $offers = $expired ? null : $prices->query($supplier, $this->onlyPending, $this->search, $link?->offer_ids, $priorities)->paginate(self::PER_PAGE);
 
         foreach ($offers?->items() ?? [] as $offer) {
             $this->rows[$offer->id] ??= [
@@ -140,6 +141,7 @@ class PriceSheet extends Component
             'offers' => $offers,
             'expired' => $expired,
             'link' => $link,
+            'priorities' => $priorities,
             'pending' => $prices->pendingCount($supplier, $link?->offer_ids),
             'signedIn' => $this->portalUser() !== null,
         ]);

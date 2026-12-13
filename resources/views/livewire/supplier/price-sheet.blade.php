@@ -61,8 +61,21 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-ink-100">
+                        @php($currentPriority = null)
                         @forelse ($offers as $offer)
                             @php($product = $offer->variant->product)
+                            {{-- Varias solicitudes en el mismo enlace: una sección por prioridad (D-34). --}}
+                            @if ($priorities !== [] && ($priorities[$offer->id] ?? 0) !== $currentPriority)
+                                @php($currentPriority = $priorities[$offer->id] ?? 0)
+                                <tr wire:key="priority-{{ $currentPriority }}-{{ $offer->id }}" class="bg-ink-50">
+                                    <td colspan="7" class="px-3 py-2.5">
+                                        <span class="inline-flex items-center gap-2 text-sm font-bold">
+                                            <span @class(['rounded-full px-2.5 py-0.5 text-xs text-white', 'bg-rose-600' => $currentPriority === 1, 'bg-amber-600' => $currentPriority === 2, 'bg-sky-600' => $currentPriority > 2, 'bg-ink-500' => $currentPriority === 0])>{{ $currentPriority === 0 ? 'Otros' : 'Prioridad '.$currentPriority }}</span>
+                                            <span class="font-normal text-ink-500">{{ $currentPriority === 1 ? 'Primera solicitud: empieza por aquí' : ($currentPriority === 0 ? 'Resto de tus productos' : 'Solicitud adicional') }}</span>
+                                        </span>
+                                    </td>
+                                </tr>
+                            @endif
                             <tr wire:key="offer-{{ $offer->id }}">
                                 <td class="px-3 py-2">
                                     <div class="flex items-center gap-3">
