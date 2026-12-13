@@ -1,7 +1,8 @@
 {{--
     Barra lateral que se contrae sola en escritorio y se despliega al pasar el cursor.
     Se abre encima del contenido (no lo empuja), con una animación suave.
-    En celular no cambia nada: sigue el menú normal de Filament.
+    Los grupos funcionan como acordeón: solo uno abierto. En escritorio se abren al posar
+    el cursor en su título; en celular, al tocarlo.
 --}}
 <style>
     @media (min-width: 64rem) {
@@ -82,14 +83,74 @@
         scrollbar-color: color-mix(in oklab, var(--gray-600) 60%, transparent) transparent;
     }
 
+    /* Acordeón de grupos: apertura fluida, opciones que entran en cascada y una línea de acento. */
+    .fi-sidebar-group-items {
+        transition-duration: 420ms !important;
+        transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+
+    .fi-sidebar-open .fi-sidebar-group-items {
+        position: relative;
+    }
+
+    .fi-sidebar-open .fi-sidebar-group:not(.fi-collapsed) > .fi-sidebar-group-items::before {
+        content: '';
+        position: absolute;
+        inset-block: 0.25rem;
+        inset-inline-start: 0;
+        width: 2px;
+        border-radius: 9999px;
+        background: linear-gradient(to bottom, var(--primary-500), color-mix(in oklab, var(--primary-500) 0%, transparent));
+        transform-origin: top;
+        animation: icz-group-rail 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .fi-sidebar-open .fi-sidebar-group:not(.fi-collapsed) > .fi-sidebar-group-items > li {
+        animation: icz-group-item-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .fi-sidebar-open .fi-sidebar-group-items > li:nth-child(2) { animation-delay: 35ms; }
+    .fi-sidebar-open .fi-sidebar-group-items > li:nth-child(3) { animation-delay: 70ms; }
+    .fi-sidebar-open .fi-sidebar-group-items > li:nth-child(4) { animation-delay: 105ms; }
+    .fi-sidebar-open .fi-sidebar-group-items > li:nth-child(5) { animation-delay: 140ms; }
+    .fi-sidebar-open .fi-sidebar-group-items > li:nth-child(6) { animation-delay: 175ms; }
+    .fi-sidebar-open .fi-sidebar-group-items > li:nth-child(n + 7) { animation-delay: 210ms; }
+
+    .fi-sidebar-group-btn .fi-sidebar-group-label,
+    .fi-sidebar-group-btn .fi-icon {
+        transition: color 300ms ease;
+    }
+
+    .fi-sidebar-group-collapse-btn {
+        transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+
+    .fi-sidebar-open .fi-sidebar-group:not(.fi-collapsed) > .fi-sidebar-group-btn .fi-sidebar-group-label {
+        color: var(--primary-600);
+    }
+
+    .dark .fi-sidebar-open .fi-sidebar-group:not(.fi-collapsed) > .fi-sidebar-group-btn .fi-sidebar-group-label {
+        color: var(--primary-400);
+    }
+
+    @keyframes icz-group-item-in {
+        from { opacity: 0; transform: translateY(-4px); filter: blur(2px); }
+        to { opacity: 1; transform: translateY(0); filter: blur(0); }
+    }
+
+    @keyframes icz-group-rail {
+        from { transform: scaleY(0); opacity: 0; }
+        to { transform: scaleY(1); opacity: 1; }
+    }
+
     @keyframes icz-sidebar-label-in {
         from { opacity: 0; transform: translateX(-6px); }
         to { opacity: 1; transform: translateX(0); }
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar,
-        .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar * {
+        .fi-sidebar,
+        .fi-sidebar * {
             transition: none !important;
             animation: none !important;
         }
@@ -107,53 +168,80 @@
         const desktop = window.matchMedia('(min-width: 64rem)');
         const OPEN_DELAY = 110;
         const CLOSE_DELAY = 280;
+        const GROUP_DELAY = 140;
+        const GROUP = '.fi-sidebar-group.fi-collapsible[data-group-label]:not([data-group-label=""])';
+
         let openTimer = null;
         let closeTimer = null;
+        let groupTimer = null;
         let hovering = false;
+        let lastTarget = null;
+        let pointer = { x: 0, y: 0 };
+        let lock = null;
 
         const store = () => window.Alpine?.store('sidebar');
         const sidebar = () => document.getElementById('fi-main-sidebar');
+        const nav = () => sidebar()?.querySelector('.fi-sidebar-nav');
         const enabled = () => desktop.matches && document.body.classList.contains('fi-body-has-sidebar-collapsible-on-desktop');
-
-        const GROUP = '.fi-sidebar-group.fi-collapsible[data-group-label]:not([data-group-label=""])';
-        let lastTarget = null;
-        let lastY = 0;
-        let hoveredGroup = null;
-        let groupTimer = null;
-
         const groups = () => [...document.querySelectorAll(`#fi-main-sidebar .fi-sidebar-nav ${GROUP}`)];
         const labelOf = (group) => group.dataset.groupLabel;
-        const isActive = (group) => group.classList.contains('fi-active');
+        const activeGroup = () => groups().find((g) => g.classList.contains('fi-active')) ?? null;
 
-        /** Deja abierto solo el grupo de la página actual (y el indicado, si lo hay). */
-        const keepOnly = (keep = null) => {
-            const s = store();
+        /**
+         * Mientras los grupos se abren y cierran, mantiene el elemento bajo el cursor
+         * en el mismo lugar desplazando la lista; así nada "salta" debajo del puntero.
+         */
+        const holdInPlace = (element) => {
+            const list = nav();
 
-            if (s) {
-                s.collapsedGroups = groups().filter((g) => g !== keep && ! isActive(g)).map(labelOf);
-            }
-        };
-
-        /** Abre el grupo y recoge los de abajo: lo que está bajo el cursor no se mueve. */
-        const expandGroup = (group) => {
-            const s = store();
-            const list = groups();
-            const collapsed = new Set(s.collapsedGroups ?? []);
-
-            collapsed.delete(labelOf(group));
-            list.slice(list.indexOf(group) + 1).forEach((g) => isActive(g) || collapsed.add(labelOf(g)));
-            s.collapsedGroups = [...collapsed];
-        };
-
-        /** Barra de desplazamiento visible un momento y luego se desvanece. */
-        const showScroll = (nav, ms = 1000) => {
-            if (! nav || nav.scrollHeight <= nav.clientHeight) {
+            if (! list || ! element) {
                 return;
             }
 
-            nav.classList.add('icz-scroll-visible');
-            clearTimeout(nav.iczScrollTimer);
-            nav.iczScrollTimer = setTimeout(() => nav.classList.remove('icz-scroll-visible'), ms);
+            const top = element.getBoundingClientRect().top;
+            const until = performance.now() + 560;
+
+            const step = () => {
+                const drift = element.getBoundingClientRect().top - top;
+
+                if (Math.abs(drift) > 0.5) {
+                    list.scrollTop += drift;
+                }
+
+                if (performance.now() < until) {
+                    requestAnimationFrame(step);
+                }
+            };
+
+            requestAnimationFrame(step);
+        };
+
+        /** Acordeón: deja abierto solo el grupo indicado y recoge todos los demás. */
+        const openOnly = (group, anchor = null) => {
+            const s = store();
+
+            if (! s) {
+                return;
+            }
+
+            holdInPlace(anchor);
+            s.collapsedGroups = groups().filter((g) => g !== group).map(labelOf);
+
+            /* Tras un cambio, espera a que el cursor se mueva de verdad antes de abrir otro grupo. */
+            lock = { ...pointer, until: performance.now() + 450 };
+        };
+
+        const isLocked = () => lock && (performance.now() < lock.until || Math.hypot(pointer.x - lock.x, pointer.y - lock.y) < 10);
+
+        /** Barra de desplazamiento visible un momento y luego se desvanece. */
+        const showScroll = (list, ms = 1000) => {
+            if (! list || list.scrollHeight <= list.clientHeight) {
+                return;
+            }
+
+            list.classList.add('icz-scroll-visible');
+            clearTimeout(list.iczScrollTimer);
+            list.iczScrollTimer = setTimeout(() => list.classList.remove('icz-scroll-visible'), ms);
         };
 
         const openSidebar = () => {
@@ -163,26 +251,42 @@
                 return;
             }
 
-            /* Al desplegar se recogen los grupos que están debajo del cursor; los de arriba quedan quietos. */
-            const below = new Set();
-            groups().forEach((g) => {
-                const hovered = g.contains(lastTarget);
+            const hovered = lastTarget?.closest?.(GROUP) ?? null;
+            const anchor = lastTarget?.closest?.('li') ?? null;
 
-                if (! hovered && ! isActive(g) && g.getBoundingClientRect().top > lastY) {
-                    below.add(labelOf(g));
-                }
-            });
-            s.collapsedGroups = [...below];
-            hoveredGroup = lastTarget?.closest?.(GROUP) ?? null;
+            openOnly(hovered ?? activeGroup(), anchor);
             s.open();
-            setTimeout(() => showScroll(sidebar()?.querySelector('.fi-sidebar-nav'), 1300), 380);
+            setTimeout(() => showScroll(nav(), 1300), 420);
         };
 
         const collapse = () => {
             if (enabled() && ! hovering && store()?.isOpen) {
                 store().close();
-                hoveredGroup = null;
             }
+        };
+
+        /** Al posar el cursor en el título de un grupo cerrado, se abre y los demás se recogen. */
+        const considerGroup = (target) => {
+            clearTimeout(groupTimer);
+
+            const header = target.closest?.('.fi-sidebar-group-btn');
+            const group = header?.closest(GROUP);
+
+            if (! group || ! store()?.isOpen || ! store().groupIsCollapsed(labelOf(group))) {
+                return;
+            }
+
+            groupTimer = setTimeout(() => {
+                if (isLocked()) {
+                    considerGroup(target);
+
+                    return;
+                }
+
+                if (header.matches(':hover')) {
+                    openOnly(group, header);
+                }
+            }, GROUP_DELAY);
         };
 
         document.addEventListener('pointerover', (event) => {
@@ -191,20 +295,7 @@
             }
 
             lastTarget = event.target;
-            lastY = event.clientY;
-
-            if (store()?.isOpen) {
-                const group = event.target.closest(GROUP);
-
-                if (group !== hoveredGroup) {
-                    hoveredGroup = group;
-                    clearTimeout(groupTimer);
-
-                    if (group) {
-                        groupTimer = setTimeout(() => expandGroup(group), 170);
-                    }
-                }
-            }
+            considerGroup(event.target);
 
             if (hovering) {
                 return;
@@ -231,10 +322,12 @@
         });
 
         document.addEventListener('pointermove', (event) => {
-            const nav = event.target.closest?.('.fi-sidebar-nav');
+            pointer = { x: event.clientX, y: event.clientY };
 
-            if (nav && nav.getBoundingClientRect().right - event.clientX < 18) {
-                showScroll(nav, 1200);
+            const list = event.target.closest?.('.fi-sidebar-nav');
+
+            if (list && list.getBoundingClientRect().right - event.clientX < 18) {
+                showScroll(list, 1200);
             }
         }, { passive: true });
 
@@ -259,8 +352,9 @@
                     return;
                 }
 
+                holdInPlace(button);
                 store().collapsedGroups = groups().filter((g) => g !== group).map(labelOf);
-                setTimeout(() => button.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 230);
+                setTimeout(() => button.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 440);
             });
         });
 
@@ -277,7 +371,9 @@
                 const open = store().isOpen;
 
                 if (open && ! desktop.matches) {
-                    keepOnly();
+                    const active = activeGroup();
+
+                    store().collapsedGroups = groups().filter((g) => g !== active).map(labelOf);
                 }
             });
         };
