@@ -59,6 +59,15 @@ it('muestra las páginas principales del panel', function (string $url) {
     '/admin/configuracion-comercial',
 ]);
 
+it('la barra lateral se contrae y se despliega al pasar el cursor', function () {
+    withMfa(actingAsRole('admin'));
+
+    $this->get('/admin')
+        ->assertOk()
+        ->assertSee('icz-sidebar-hovering', false)
+        ->assertSee('data-navigate-once', false);
+});
+
 it('crea un producto con la carga rápida desde el panel', function () {
     actingAsRole('admin');
     $category = Category::factory()->withMargin(25)->create();
