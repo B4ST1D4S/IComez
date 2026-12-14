@@ -176,6 +176,10 @@ class OrderResource extends Resource
                     TextEntry::make('address')->hiddenLabel()->icon(Heroicon::OutlinedMapPin)
                         ->formatStateUsing(fn (Order $record) => collect([$record->address, $record->address_details])->filter()->implode(', '))
                         ->helperText(fn (Order $record) => collect([$record->neighborhood, $record->shipping_zone_name])->filter()->implode(' · ')),
+                    TextEntry::make('delivery_location')->hiddenLabel()->size('sm')->color('primary')->icon(Heroicon::OutlinedMapPin)
+                        ->visible(fn (Order $record) => $record->hasDeliveryLocation())
+                        ->state(fn (Order $record) => 'Ubicación del cliente'.($record->delivery_location_accuracy ? " (±{$record->delivery_location_accuracy} m)" : ''))
+                        ->url(fn (Order $record) => $record->deliveryMapUrl(), shouldOpenInNewTab: true),
                     TextEntry::make('customer_notes')->hiddenLabel()->icon(Heroicon::OutlinedChatBubbleBottomCenterText)->color('gray')
                         ->formatStateUsing(fn (string $state) => '«'.$state.'»')
                         ->visible(fn (Order $record) => filled($record->customer_notes)),

@@ -35,7 +35,8 @@
             $inReview = $order->payments->contains(fn ($payment) => $payment->status === \App\Enums\PaymentRecordStatus::PendingReview);
             $destination = $delivery->hasDestination()
                 ? $delivery->destination_lat.','.$delivery->destination_lng
-                : $order->address.', '.($order->neighborhood ? $order->neighborhood.', ' : '').$order->shipping_zone_name.', Colombia';
+                : ($order->hasDeliveryLocation() ? $order->delivery_lat.','.$order->delivery_lng : null)
+                ?? $order->address.', '.($order->neighborhood ? $order->neighborhood.', ' : '').$order->shipping_zone_name.', Colombia';
             $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination='.rawurlencode($destination);
             $onRoute = $delivery->status === DeliveryStatus::OnRoute;
         @endphp

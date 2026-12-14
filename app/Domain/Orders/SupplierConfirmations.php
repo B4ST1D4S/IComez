@@ -266,6 +266,7 @@ class SupplierConfirmations
                     'link' => ' respondió por su enlace',
                     'api' => ': existencia consultada en su API',
                     'catalog' => ': confirmado por su catálogo (lo publicado tiene existencias)',
+                    'guide' => ' respondió en su guía de despacho',
                     default => ' (respuesta registrada en el panel)',
                 });
 

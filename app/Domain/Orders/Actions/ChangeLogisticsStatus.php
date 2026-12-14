@@ -34,9 +34,10 @@ class ChangeLogisticsStatus
 
     /**
      * Aplica la transición sin revisar el permiso general. Solo para acciones que ya
-     * autorizaron al usuario de otra forma (el mensajero asignado, ADR-014).
+     * autorizaron al usuario de otra forma (el mensajero asignado, ADR-014) o para la guía
+     * del proveedor que despacha él mismo (D-36, sin usuario: queda como «Sistema»).
      */
-    public function apply(Order $order, LogisticsStatus $target, User $user, ?string $note = null): Order
+    public function apply(Order $order, LogisticsStatus $target, ?User $user, ?string $note = null): Order
     {
         if ($target === LogisticsStatus::Incident && blank($note)) {
             throw new OrderRuleException('Describe la incidencia.');
@@ -59,8 +60,10 @@ class ChangeLogisticsStatus
                 throw new OrderRuleException("No se puede pasar de «{$current->getLabel()}» a «{$target->getLabel()}».");
             }
 
-            if ($target === LogisticsStatus::Dispatched && ! $locked->shipments()->where('kind', 'outbound')->exists() && ! $locked->delivery()->exists()) {
-                throw new OrderRuleException('Registra la guía de la transportadora (con su foto) o asigna un mensajero antes de despachar.');
+            $supplierDispatched = $locked->supplierDispatches()->whereIn('status', ['dispatched', 'delivered', 'incident'])->exists();
+
+            if ($target === LogisticsStatus::Dispatched && ! $locked->shipments()->where('kind', 'outbound')->exists() && ! $locked->delivery()->exists() && ! $supplierDispatched) {
+                throw new OrderRuleException('Registra la guía de la transportadora (con su foto), asigna un mensajero o espera a que el proveedor despache su guía.');
             }
 
             if ($target === LogisticsStatus::Returned && blank($note) && ! $locked->shipments()->where('kind', 'return')->exists()) {

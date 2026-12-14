@@ -33,10 +33,13 @@ class ChangeDeliveryAddress
         }
 
         $previous = $order->address.($order->neighborhood ? ', '.$order->neighborhood : '');
+        // Otra dirección o barrio: el punto compartido ya no sirve y confundiría al mensajero.
+        $movedAway = $address !== $order->address || $neighborhood !== $order->neighborhood;
         $order->forceFill([
             'address' => mb_substr($address, 0, 200),
             'neighborhood' => $neighborhood !== null ? mb_substr($neighborhood, 0, 100) : null,
             'address_details' => $addressDetails !== null ? mb_substr($addressDetails, 0, 150) : null,
+            ...($movedAway ? ['delivery_lat' => null, 'delivery_lng' => null, 'delivery_location_accuracy' => null] : []),
         ])->save();
 
         OrderHistory::record($order, 'commercial', $order->status->value, $order->status->value, null,

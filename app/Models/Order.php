@@ -43,6 +43,9 @@ use Illuminate\Support\Carbon;
  * @property string $shipping_zone_name
  * @property string $address
  * @property ?string $neighborhood
+ * @property ?string $delivery_lat Ubicación que el cliente compartió al pedir (D-37)
+ * @property ?string $delivery_lng
+ * @property ?int $delivery_location_accuracy Margen del GPS en metros
  * @property ?string $address_details
  * @property ?string $customer_notes
  * @property ?string $internal_notes
@@ -74,6 +77,12 @@ class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
     use Auditable, BelongsToOrganization, HasFactory, HasVisibleCode;
+
+    /** @return HasMany<SupplierDispatch, $this> Guías de los proveedores que despachan ellos mismos (D-36). */
+    public function supplierDispatches(): HasMany
+    {
+        return $this->hasMany(SupplierDispatch::class);
+    }
 
     public static function codePrefix(): string
     {
@@ -122,6 +131,9 @@ class Order extends Model
             'confirmed_at' => 'datetime',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'delivery_lat' => 'decimal:6',
+            'delivery_lng' => 'decimal:6',
+            'delivery_location_accuracy' => 'integer',
         ];
     }
 
@@ -200,6 +212,18 @@ class Order extends Model
      * Lo que el mensajero debe cobrar al entregar (ADR-018): el saldo sin aprobar menos lo
      * que ya está registrado y por aprobar, para que nunca se registre dos veces el mismo pago.
      */
+    /** El cliente compartió el punto exacto de entrega al pedir. */
+    public function hasDeliveryLocation(): bool
+    {
+        return $this->delivery_lat !== null && $this->delivery_lng !== null;
+    }
+
+    /** Enlace de Google Maps al punto de entrega, o null si no lo compartió. */
+    public function deliveryMapUrl(): ?string
+    {
+        return $this->hasDeliveryLocation() ? 'https://www.google.com/maps?q='.$this->delivery_lat.','.$this->delivery_lng : null;
+    }
+
     public function balanceToCollect(): int
     {
         return max(0, $this->balanceDue() - $this->pendingReviewTotal());

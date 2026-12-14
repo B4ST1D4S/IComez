@@ -78,9 +78,13 @@
                             <input id="address" type="text" wire:model.blur="address" autocomplete="street-address" placeholder="Calle 5 # 38-25" class="field" required>
                             @error('address') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
                         </div>
+                        <div class="sm:col-span-2">
+                            <x-store.delivery-location :location="$deliveryLocation"/>
+                        </div>
                         <div>
-                            <label for="neighborhood" class="field-label">Barrio</label>
+                            <label for="neighborhood" class="field-label">Barrio @if ($paymentMethod === 'cash_on_delivery')<span class="text-rose-500">*</span>@endif</label>
                             <input id="neighborhood" type="text" wire:model.blur="neighborhood" class="field">
+                            @error('neighborhood') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label for="addressDetails" class="field-label">Apto, torre o referencia</label>

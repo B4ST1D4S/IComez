@@ -5,8 +5,11 @@ namespace App\Filament\Resources\Suppliers\Schemas;
 use App\Domain\Codes\SupplierShortCode;
 use App\Domain\Orders\SupplierConfirmations;
 use App\Enums\DeliveryMode;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentTerms;
 use App\Enums\SupplierStatus;
+use App\Filament\Support\Fields;
+use App\Models\Supplier;
 use App\Support\CurrentOrganization;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DateTimePicker;
@@ -15,6 +18,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -92,6 +96,24 @@ class SupplierForm
                         Textarea::make('warranty_policy')->label('Garantía')->rows(3)->columnSpanFull(),
                         Textarea::make('return_policy')->label('Política de devoluciones')->rows(3)->columnSpanFull(),
                         Textarea::make('notes')->label('Observaciones')->rows(3)->columnSpanFull(),
+                    ]),
+
+                // El proveedor despacha él mismo según el método de pago (D-36): su guía sale sola con el pedido.
+                Section::make('Despacho propio')
+                    ->description('Si este proveedor entrega con su propio mensajero (por ejemplo, el contra entrega), sus pedidos generan una guía con los datos de su formulario, que le llega por correo y a su mini módulo de guías.')
+                    ->columns(3)
+                    ->columnSpanFull()
+                    ->schema([
+                        CheckboxList::make('dispatch_payment_methods')->label('Despacha él mismo cuando el pago es')
+                            ->options(collect(PaymentMethod::cases())->reject(fn (PaymentMethod $method) => $method === PaymentMethod::Gateway)->mapWithKeys(fn (PaymentMethod $method) => [$method->value => $method->getLabel()])->all())
+                            ->helperText('Vacío = IComez despacha todo desde Pedidos (mensajero o transportadora).')
+                            ->columns(1),
+                        Fields::money('dispatch_fee', 'Domicilio que cobra por entrega')
+                            ->helperText('Se descuenta de lo que cobra antes de transferirle a IComez.'),
+                        TextEntry::make('dispatch_link')->label('Enlace de su mini módulo de guías')
+                            ->state(fn (?Supplier $record) => $record?->dispatch_token ? route('supplier.dispatches', $record->dispatch_token) : 'Se crea con su primera guía.')
+                            ->copyable(fn (?Supplier $record) => filled($record?->dispatch_token))
+                            ->helperText('Sin usuario ni contraseña. Si tiene usuario de proveedor, también las ve en su portal.'),
                     ]),
 
                 Section::make('Contactos')

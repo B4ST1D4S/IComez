@@ -2,6 +2,7 @@
 
 namespace App\Domain\Orders;
 
+use App\Domain\Deliveries\Coordinates;
 use App\Enums\PaymentMethod;
 use App\Enums\SalesChannel;
 
@@ -16,6 +17,7 @@ final readonly class CheckoutData
      * @param  ?int  $recordedById  Usuario del personal que registra el pedido (canales fuera de la web).
      * @param  ?int  $shippingFeeOverride  Envío acordado con el cliente (solo pedidos del panel).
      * @param  ?int  $sellerId  Vendedor al que se atribuye el pedido (su enlace, su sesión o el panel).
+     * @param  ?Coordinates  $location  Punto de entrega que el cliente compartió con su GPS (opcional, D-37).
      */
     public function __construct(
         public string $name,
@@ -35,6 +37,7 @@ final readonly class CheckoutData
         public ?int $recordedById = null,
         public ?int $shippingFeeOverride = null,
         public ?int $sellerId = null,
+        public ?Coordinates $location = null,
     ) {}
 
     /** Convierte un celular colombiano escrito de cualquier forma a 57 + 10 dígitos, o null si no es válido. */

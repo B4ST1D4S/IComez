@@ -251,6 +251,7 @@
                                                 </div>
                                                 <button type="button" wire:click="editDetails" class="text-xs font-semibold text-volt-600">Cambiar</button>
                                             </div>
+                                            <x-store.delivery-location :location="$deliveryLocation" compact class="mt-2"/>
                                         @else
                                             <div class="mt-2 grid grid-cols-2 gap-2.5">
                                                 <div class="col-span-2">
@@ -271,11 +272,13 @@
                                                 <div>
                                                     <label for="bar-neighborhood" class="sr-only">Barrio</label>
                                                     <input id="bar-neighborhood" type="text" wire:model.blur="neighborhood" placeholder="Barrio" class="field">
+                                                    @error('neighborhood') <p data-field-error class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                                                 </div>
                                                 <div>
                                                     <label for="bar-details" class="sr-only">Apto, torre o referencia</label>
                                                     <input id="bar-details" type="text" wire:model.blur="addressDetails" placeholder="Apto / referencia" class="field">
                                                 </div>
+                                                <x-store.delivery-location :location="$deliveryLocation" compact class="col-span-2"/>
                                             </div>
                                         @endif
                                     </section>

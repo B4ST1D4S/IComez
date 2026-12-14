@@ -1,0 +1,405 @@
+<?php
+
+namespace App\Domain\Orders;
+
+use App\Domain\Orders\Actions\ChangeLogisticsStatus;
+use App\Domain\Orders\Actions\ReviewPayment;
+use App\Enums\LogisticsStatus;
+use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentRecordStatus;
+use App\Enums\SupplierConfirmationStatus;
+use App\Enums\SupplierDispatchStatus;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Organization;
+use App\Models\Payment;
+use App\Models\Supplier;
+use App\Models\SupplierConfirmation;
+use App\Models\SupplierDispatch;
+use App\Models\SupplierOffer;
+use App\Models\User;
+use App\Notifications\SupplierDispatchCreated;
+use App\Notifications\SupplierDispatchMail;
+use App\Support\WhatsApp;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+
+/**
+ * Guías de los proveedores que despachan ellos mismos (D-36).
+ *
+ * - Se configura por proveedor y método de pago (p. ej. Viral Tech despacha el contra entrega).
+ * - Al hacer el pedido se crea una guía por proveedor con los datos de su formulario: ciudad,
+ *   cliente, dirección y barrio, celular, ID del producto, cantidad, valor a cobrar, empresa y notas.
+ * - Se envía sola por correo; el panel avisa en la campana con el WhatsApp listo para enviar.
+ * - El proveedor la gestiona en su mini módulo (enlace o portal) y el pedido avanza solo:
+ *   aceptar confirma la existencia, despachar/entregar/novedad/devolución mueven la logística
+ *   (cuando la guía cubre todo el pedido) y «Entregada» deja el pago «Por verificar».
+ * - Cuando el proveedor transfiere lo recaudado, «Pagada por el proveedor» aprueba el pago y
+ *   el pedido se completa solo.
+ */
+class SupplierDispatches
+{
+    public function __construct(
+        private ChangeLogisticsStatus $logistics,
+        private SupplierConfirmations $confirmations,
+        private ReviewPayment $reviewPayment,
+    ) {}
+
+    /**
+     * Crea las guías del pedido para los proveedores que despachan su método de pago.
+     *
+     * @return Collection<int, SupplierDispatch>
+     */
+    public function createFor(Order $order): Collection
+    {
+        $order->loadMissing('items');
+        $offers = SupplierOffer::query()->with('supplier')->whereIn('id', $order->items->pluck('supplier_offer_id')->filter())->get()->keyBy('id');
+
+        $groups = $order->items
+            ->filter(fn (OrderItem $item) => $item->supplier_offer_id !== null && ($offers[$item->supplier_offer_id]->supplier ?? null)?->dispatchesFor($order->payment_method))
+            ->groupBy(fn (OrderItem $item) => $offers[$item->supplier_offer_id]->supplier_id);
+
+        if ($groups->isEmpty()) {
+            return collect();
+        }
+
+        $organization = Organization::query()->findOrFail($order->organization_id);
+        $coversWholeOrder = $groups->flatten()->count() === $order->items->count();
+        $shippingAssigned = false;
+
+        return $groups->map(function (Collection $items, int $supplierId) use ($order, $offers, $organization, $coversWholeOrder, &$shippingAssigned): SupplierDispatch {
+            /** @var Supplier $supplier */
+            $supplier = $offers[$items->first()->supplier_offer_id]->supplier;
+            // El envío que pagó el cliente lo cobra quien entrega todo; si se reparte, lo maneja IComez.
+            $shipping = $coversWholeOrder && ! $shippingAssigned ? (int) $order->shipping_fee : 0;
+            $shippingAssigned = $shippingAssigned || $shipping > 0;
+
+            $lines = $items->map(fn (OrderItem $item) => [
+                'order_item_id' => $item->id,
+                'product_id' => $item->product_id,
+                'reference' => (string) ($offers[$item->supplier_offer_id]->supplier_reference ?: $item->sku),
+                'name' => (string) $item->product_name,
+                'quantity' => (int) $item->quantity,
+                'unit_price' => (int) $item->unit_price,
+                'line_total' => (int) $item->line_total,
+                // Lo que cobra el proveedor por la unidad; si no quedó en la línea, el costo de su oferta.
+                'unit_cost' => (int) ($item->unit_cost ?? $offers[$item->supplier_offer_id]->cost ?? 0),
+            ])->values()->all();
+
+            $dispatch = SupplierDispatch::query()->firstOrNew(['order_id' => $order->id, 'supplier_id' => $supplierId]);
+            $dispatch->fill([
+                'payment_method' => $order->payment_method,
+                'items' => $lines,
+                'city' => (string) $order->shipping_zone_name,
+                'customer_name' => $order->customer_name,
+                'customer_phone' => $order->customer_phone,
+                'address' => $order->address,
+                'neighborhood' => $order->neighborhood,
+                'notes' => Str::limit(collect([$order->address_details, $order->customer_notes])->filter()->implode(' · '), 490, '') ?: null,
+                'company_name' => $organization->name,
+                'company_phone' => $organization->whatsapp_number,
+                'amount_to_collect' => array_sum(array_column($lines, 'line_total')) + $shipping,
+                'shipping_charged' => $shipping,
+                'products_cost' => array_sum(array_map(fn (array $line) => $line['unit_cost'] * $line['quantity'], $lines)),
+                'delivery_fee' => (int) ($supplier->dispatch_fee ?? 0),
+            ]);
+
+            if (! $dispatch->exists) {
+                $dispatch->organization_id = $order->organization_id;
+                $dispatch->status = SupplierDispatchStatus::Pending;
+                $dispatch->sent_at = now();
+                $dispatch->history = [self::entry(null, SupplierDispatchStatus::Pending, null, 'sistema', "Guía creada con el pedido {$order->code}")];
+            }
+
+            $dispatch->save();
+            $this->ensureToken($supplier);
+            $this->notify($dispatch->setRelation('supplier', $supplier)->setRelation('order', $order));
+
+            return $dispatch;
+        })->values();
+    }
+
+    /**
+     * Cambia el estado de la guía y mueve el pedido. $by = null cuando lo hace el proveedor
+     * desde su enlace (queda como «Proveedor» en el historial).
+     */
+    public function transition(SupplierDispatch $dispatch, SupplierDispatchStatus $target, ?User $by, ?string $note = null, string $via = 'panel'): SupplierDispatch
+    {
+        $note = filled($note) ? Str::limit(trim((string) $note), 490, '') : null;
+
+        if ($target->requiresNote() && $note === null) {
+            throw new OrderRuleException('Escribe qué pasó (la nota es obligatoria).');
+        }
+
+        return DB::transaction(function () use ($dispatch, $target, $by, $note, $via): SupplierDispatch {
+            /** @var SupplierDispatch $locked */
+            $locked = SupplierDispatch::query()->whereKey($dispatch->id)->lockForUpdate()->with(['order', 'supplier'])->firstOrFail();
+            $current = $locked->status;
+
+            if (! $current->canTransitionTo($target)) {
+                throw new OrderRuleException("La guía está «{$current->getLabel()}»: no se puede pasar a «{$target->getLabel()}».");
+            }
+
+            if ($locked->order->status === OrderStatus::Cancelled && $target !== SupplierDispatchStatus::Cancelled) {
+                throw new OrderRuleException('El pedido fue cancelado: no despaches esta guía.');
+            }
+
+            $locked->status = $target;
+            $locked->last_note = $note ?? $locked->last_note;
+            $stamp = ['accepted' => 'accepted_at', 'dispatched' => 'dispatched_at', 'delivered' => 'delivered_at', 'returned' => 'returned_at'][$target->value] ?? null;
+
+            if ($stamp !== null) {
+                $locked->{$stamp} = now();
+            }
+
+            // Se guarda antes de mover el pedido: la logística revisa que la guía ya esté despachada.
+            $locked->save();
+            $orderNote = $this->syncOrder($locked, $target, $by, $note);
+            $locked->history = [...($locked->history ?? []), self::entry($current, $target, $by, $via, collect([$note, $orderNote])->filter()->implode(' · ') ?: null)];
+            $locked->save();
+
+            $dispatch->setRawAttributes($locked->getAttributes(), true);
+
+            return $dispatch;
+        });
+    }
+
+    /**
+     * El proveedor le pagó a IComez lo recaudado: se aprueba el pago de cada guía y el pedido
+     * se completa solo (entregado y pagado). Solo quien aprueba pagos.
+     *
+     * @param  iterable<SupplierDispatch>  $dispatches
+     */
+    public function settle(iterable $dispatches, User $user, ?string $reference = null): int
+    {
+        if (! $user->can('payments.approve')) {
+            throw new OrderRuleException('No tienes permiso para aprobar pagos.');
+        }
+
+        $settled = 0;
+
+        foreach ($dispatches as $dispatch) {
+            DB::transaction(function () use ($dispatch, $user, $reference, &$settled): void {
+                /** @var SupplierDispatch $locked */
+                $locked = SupplierDispatch::query()->whereKey($dispatch->id)->lockForUpdate()->with('payment')->firstOrFail();
+
+                if (! $locked->awaitsSettlement()) {
+                    return;
+                }
+
+                if ($locked->payment !== null && $locked->payment->status === PaymentRecordStatus::PendingReview) {
+                    $this->reviewPayment->handle($locked->payment, true, $user, 'Pagado por el proveedor'.($reference ? " · {$reference}" : ''));
+                }
+
+                $locked->forceFill([
+                    'settled_at' => now(),
+                    'settled_by' => $user->id,
+                    'settlement_reference' => $reference,
+                    'history' => [...($locked->history ?? []), [
+                        'at' => now()->toIso8601String(), 'from' => $locked->status->value, 'to' => $locked->status->value,
+                        'by' => $user->name, 'via' => 'panel', 'note' => 'Pagada por el proveedor'.($reference ? " ({$reference})" : ''),
+                    ]],
+                ])->save();
+                $settled++;
+            });
+        }
+
+        return $settled;
+    }
+
+    /** Mensaje con los campos del formulario del proveedor, listo para WhatsApp. */
+    public function message(SupplierDispatch $dispatch): string
+    {
+        $products = collect($dispatch->items)->map(fn (array $item) => "• ID {$item['reference']} — {$item['name']} × {$item['quantity']}")->implode("\n");
+
+        return implode("\n", [
+            "*Guía {$dispatch->code}* · Pedido {$dispatch->order->code}",
+            'CIUDAD: '.$dispatch->city,
+            'NOMBRE DEL CLIENTE: '.$dispatch->customer_name,
+            'DIRECCIÓN/BARRIO: '.$dispatch->address.($dispatch->neighborhood ? ', '.$dispatch->neighborhood : ''),
+            ...($dispatch->order->hasDeliveryLocation() ? ['UBICACIÓN (GPS del cliente): '.$dispatch->order->deliveryMapUrl()] : []),
+            'NÚMERO DEL CLIENTE: '.self::localPhone($dispatch->customer_phone),
+            "ID DEL PRODUCTO / CANTIDAD:\n".$products,
+            'VALOR A COBRAR: $'.number_format($dispatch->amount_to_collect, 0, ',', '.'),
+            'NOMBRE DE TU EMPRESA: '.$dispatch->company_name,
+            'NÚMERO DE EMPRESA: '.self::localPhone((string) $dispatch->company_phone),
+            'NOTAS/NOVEDADES: '.($dispatch->notes ?: 'Sin novedad'),
+            '',
+            'Gestiona tus guías aquí: '.$this->link($dispatch->supplier),
+        ]);
+    }
+
+    /** WhatsApp del contacto del proveedor con la guía lista para enviar. */
+    public function whatsappLink(SupplierDispatch $dispatch): ?string
+    {
+        $phone = self::supplierPhone($dispatch->supplier);
+
+        return $phone === null ? null : WhatsApp::link($phone, $this->message($dispatch));
+    }
+
+    /** Enlace secreto del mini módulo de guías del proveedor. */
+    public function link(Supplier $supplier): string
+    {
+        return route('supplier.dispatches', $this->ensureToken($supplier));
+    }
+
+    /** Genera el enlace de guías si no existe; con $renew lo cambia (el anterior deja de servir). */
+    public function ensureToken(Supplier $supplier, bool $renew = false): string
+    {
+        if ($renew || blank($supplier->dispatch_token)) {
+            $supplier->forceFill(['dispatch_token' => Str::random(64)])->save();
+        }
+
+        return (string) $supplier->dispatch_token;
+    }
+
+    /** Celular del contacto principal (o el primero con WhatsApp/teléfono) en formato 57 + 10 dígitos. */
+    public static function supplierPhone(Supplier $supplier): ?string
+    {
+        $contacts = $supplier->contacts()->orderByDesc('is_primary')->get();
+
+        foreach ($contacts as $contact) {
+            foreach ([$contact->whatsapp, $contact->phone] as $number) {
+                if (filled($number) && ($normalized = CheckoutData::normalizePhone((string) $number)) !== null) {
+                    return $normalized;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public static function supplierEmail(Supplier $supplier): ?string
+    {
+        return $supplier->contacts()->orderByDesc('is_primary')->whereNotNull('email')->where('email', '!=', '')->value('email');
+    }
+
+    private static function localPhone(string $phone): string
+    {
+        return str_starts_with($phone, '57') && strlen($phone) === 12 ? substr($phone, 2) : $phone;
+    }
+
+    /** Correo al proveedor (automático) y aviso en la campana del panel con el WhatsApp listo. */
+    private function notify(SupplierDispatch $dispatch): void
+    {
+        $email = self::supplierEmail($dispatch->supplier);
+
+        if ($email !== null && $dispatch->email_sent_at === null) {
+            Notification::route('mail', $email)->notify((new SupplierDispatchMail($dispatch->id))->afterCommit());
+            $dispatch->forceFill(['email_sent_at' => now()])->save();
+        }
+
+        $staff = User::query()->where('organization_id', $dispatch->organization_id)->where('is_active', true)->get()
+            ->filter(fn (User $user) => $user->can('orders.logistics'));
+
+        Notification::send($staff, new SupplierDispatchCreated($dispatch, $this->whatsappLink($dispatch), $email !== null));
+    }
+
+    /** Lleva el pedido al estado que corresponde. Devuelve una nota si no se pudo. */
+    private function syncOrder(SupplierDispatch $dispatch, SupplierDispatchStatus $target, ?User $by, ?string $note): ?string
+    {
+        $order = $dispatch->order;
+        $label = "Guía {$dispatch->code} ({$dispatch->supplier->name})";
+
+        try {
+            if (in_array($target, [SupplierDispatchStatus::Accepted, SupplierDispatchStatus::Dispatched, SupplierDispatchStatus::Delivered], true)) {
+                $this->confirmStock($dispatch, true, $by);
+            }
+
+            if ($target === SupplierDispatchStatus::Rejected) {
+                $this->confirmStock($dispatch, false, $by, $note);
+
+                return null;
+            }
+
+            if ($target === SupplierDispatchStatus::Delivered) {
+                $this->registerCollection($dispatch->setRelation('order', $order->refresh()));
+            }
+
+            if (! $this->coversWholeOrder($dispatch)) {
+                return null;
+            }
+
+            $path = match ($target) {
+                SupplierDispatchStatus::Dispatched => [LogisticsStatus::Preparing, LogisticsStatus::Dispatched],
+                SupplierDispatchStatus::Delivered => [LogisticsStatus::Preparing, LogisticsStatus::Dispatched, LogisticsStatus::Delivered],
+                SupplierDispatchStatus::Incident => [LogisticsStatus::Preparing, LogisticsStatus::Dispatched, LogisticsStatus::Incident],
+                SupplierDispatchStatus::Returned => [LogisticsStatus::Incident, LogisticsStatus::Returned],
+                default => [],
+            };
+
+            foreach ($path as $step) {
+                $order->refresh();
+
+                if ($order->logistics_status === $step || ! $order->logistics_status->canTransitionTo($step)) {
+                    continue;
+                }
+
+                $this->logistics->apply($order, $step, $by, $step === end($path) ? "{$label}: ".($note ?? $target->getLabel()) : "Automático: {$label}");
+            }
+        } catch (OrderRuleException $exception) {
+            return 'El pedido no se movió: '.$exception->getMessage();
+        }
+
+        return null;
+    }
+
+    /** Aceptar la guía = el proveedor confirma la existencia (confirma el pedido si es el último). */
+    private function confirmStock(SupplierDispatch $dispatch, bool $available, ?User $by, ?string $note = null): void
+    {
+        $confirmation = SupplierConfirmation::query()->where('order_id', $dispatch->order_id)->where('supplier_id', $dispatch->supplier_id)->first();
+
+        // Si el equipo ya confirmó o canceló el pedido, no hay nada que responder.
+        if ($confirmation === null || $confirmation->status === SupplierConfirmationStatus::Confirmed || $dispatch->order->refresh()->status !== OrderStatus::Pending) {
+            return;
+        }
+
+        $availability = collect($confirmation->items)->mapWithKeys(fn (array $item) => [$item['order_item_id'] => $available])->all();
+        $this->confirmations->respond($confirmation, $availability, 'guide', $by, $note);
+    }
+
+    /** «Entregada»: queda el pago «Por verificar: lo cobró el proveedor» hasta que le pague a IComez. */
+    private function registerCollection(SupplierDispatch $dispatch): void
+    {
+        $order = $dispatch->order;
+        $amount = min($dispatch->amount_to_collect, $order->balanceToCollect());
+
+        if ($dispatch->payment_id !== null || $amount <= 0) {
+            return;
+        }
+
+        $payment = new Payment;
+        $payment->forceFill([
+            'organization_id' => $order->organization_id,
+            'order_id' => $order->id,
+            'method' => $dispatch->payment_method === PaymentMethod::CashOnDelivery ? PaymentMethod::CashOnDelivery : $dispatch->payment_method,
+            'amount' => $amount,
+            'reference' => "Lo cobró {$dispatch->supplier->name} (guía {$dispatch->code})",
+            'paid_at' => now(),
+            'source' => 'supplier',
+        ])->save();
+
+        $dispatch->payment_id = $payment->id;
+    }
+
+    private function coversWholeOrder(SupplierDispatch $dispatch): bool
+    {
+        return count($dispatch->items) === $dispatch->order->items()->count();
+    }
+
+    /** @return array{at: string, from: ?string, to: string, by: ?string, via: string, note: ?string} */
+    private static function entry(?SupplierDispatchStatus $from, SupplierDispatchStatus $to, ?User $by, string $via, ?string $note): array
+    {
+        return [
+            'at' => now()->toIso8601String(),
+            'from' => $from?->value,
+            'to' => $to->value,
+            'by' => $by !== null ? $by->name : ($via === 'sistema' ? 'Sistema' : 'Proveedor'),
+            'via' => $via,
+            'note' => $note,
+        ];
+    }
+}

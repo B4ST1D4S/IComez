@@ -32,7 +32,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property ?int $reviewed_by
  * @property ?Carbon $reviewed_at
  * @property ?string $review_note
- * @property string $source panel | customer | courier (ADR-018)
+ * @property string $source panel | customer | courier (ADR-018) | supplier (ADR-022)
  * @property-read Order $order
  * @property-read ?User $recorder
  * @property-read ?User $reviewer

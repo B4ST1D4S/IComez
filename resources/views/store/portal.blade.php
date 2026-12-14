@@ -43,6 +43,14 @@
                     @endif
                 </span>
             </a>
+            {{-- Mini módulo de guías: entregas que despacha el proveedor (D-36). --}}
+            <a href="{{ route('store.supplier-portal.dispatches') }}" class="card mt-4 flex items-center justify-between gap-4 p-6 transition hover:border-volt-500">
+                <div>
+                    <p class="font-display text-lg font-semibold">Mis guías de despacho</p>
+                    <p class="mt-1 text-sm text-ink-500">Entregas que despachas tú: datos del cliente, valor a cobrar y lo que transfieres a IComez.</p>
+                </div>
+                <span class="btn-primary shrink-0 py-2.5">Abrir</span>
+            </a>
         @endif
 
         <section class="relative isolate keep-dark mt-6 overflow-hidden rounded-[1.75rem] bg-ink-950 p-8 text-white">

@@ -4,6 +4,7 @@ namespace App\Domain\Orders\Actions;
 
 use App\Domain\Orders\OrderHistory;
 use App\Domain\Orders\OrderRuleException;
+use App\Domain\Orders\SupplierDispatches;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Models\Order;
@@ -68,6 +69,10 @@ class ChangePaymentMethod
 
         OrderHistory::record($order, 'payment', $order->payment_status->value, $order->payment_status->value, $user,
             'Método de pago: '.$previous->getLabel().' → '.$method->getLabel().(filled($note) ? ' · '.trim((string) $note) : ''));
+
+        // Si con el nuevo método despacha el proveedor, se crea su guía (D-36). Las ya creadas
+        // con otro método siguen visibles para que el equipo decida si cancelarlas.
+        app(SupplierDispatches::class)->createFor($order);
 
         return $order;
     }

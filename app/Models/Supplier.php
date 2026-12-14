@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Codes\SupplierShortCode;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentTerms;
 use App\Enums\SupplierStatus;
 use App\Models\Concerns\Auditable;
@@ -32,10 +33,13 @@ use Illuminate\Support\Carbon;
  * @property ?Carbon $catalog_access_authorized_at
  * @property string $stock_confirmation_mode catalog | ask | api (ADR-018)
  * @property string $stock_question_channel link | whatsapp | none (ADR-018)
- * @property ?int $priority Orden de compra entre proveedores del mismo producto (1 = primero)
+ * @property ?int $priority Desempate a igual costo entre proveedores del mismo producto (1 = primero)
+ * @property ?list<string> $dispatch_payment_methods Métodos de pago en que despacha él mismo (D-36)
+ * @property ?int $dispatch_fee Domicilio que cobra por entrega
+ * @property ?string $dispatch_token Enlace secreto de su mini módulo de guías
  */
 #[Fillable([
-    'stock_confirmation_mode', 'stock_question_channel', 'short_code', 'priority',
+    'stock_confirmation_mode', 'stock_question_channel', 'short_code', 'priority', 'dispatch_payment_methods', 'dispatch_fee',
     'name', 'legal_name', 'tax_id', 'supplier_type', 'status', 'city', 'address', 'catalog_url',
     'catalog_access_authorized_at', 'payment_terms', 'credit_days', 'delivery_modes',
     'preparation_days', 'dispatch_days', 'warranty_policy', 'return_policy', 'notes',
@@ -82,7 +86,21 @@ class Supplier extends Model
             'delivery_modes' => 'array',
             'catalog_access_authorized_at' => 'datetime',
             'priority' => 'integer',
+            'dispatch_payment_methods' => 'array',
+            'dispatch_fee' => 'integer',
         ];
+    }
+
+    /** ¿Despacha él mismo los pedidos con este método de pago? (D-36). */
+    public function dispatchesFor(PaymentMethod $method): bool
+    {
+        return in_array($method->value, $this->dispatch_payment_methods ?? [], true);
+    }
+
+    /** @return HasMany<SupplierDispatch, $this> */
+    public function dispatches(): HasMany
+    {
+        return $this->hasMany(SupplierDispatch::class);
     }
 
     /** @return HasMany<SupplierContact, $this> */

@@ -7,6 +7,7 @@ use App\Domain\Orders\OrderHistory;
 use App\Domain\Orders\OrderLineWriter;
 use App\Domain\Orders\OrderRuleException;
 use App\Domain\Orders\SupplierConfirmations;
+use App\Domain\Orders\SupplierDispatches;
 use App\Domain\Sellers\SellerCommissions;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
@@ -29,7 +30,7 @@ use Illuminate\Support\Str;
  */
 class PlaceOrder
 {
-    public function __construct(private OrderLineWriter $lines, private SellerCommissions $commissions, private SupplierConfirmations $confirmations) {}
+    public function __construct(private OrderLineWriter $lines, private SellerCommissions $commissions, private SupplierConfirmations $confirmations, private SupplierDispatches $dispatches) {}
 
     /**
      * @param  array<int, int>  $items  variante => cantidad
@@ -101,6 +102,9 @@ class PlaceOrder
                 'address' => $data->address,
                 'neighborhood' => $data->neighborhood,
                 'address_details' => $data->addressDetails,
+                'delivery_lat' => $data->location?->lat(),
+                'delivery_lng' => $data->location?->lng(),
+                'delivery_location_accuracy' => $data->location?->accuracy,
                 'customer_notes' => $data->notes,
                 'subtotal' => $subtotal,
                 'shipping_fee' => $shippingFee,
@@ -124,6 +128,8 @@ class PlaceOrder
             $this->commissions->open($order);
             // Siempre se pregunta la existencia al proveedor; lo de stock propio se confirma solo (ADR-018).
             $this->confirmations->requestFor($order);
+            // Proveedores que despachan ellos mismos este método de pago: su guía sale sola (D-36).
+            $this->dispatches->createFor($order);
 
             OrderHistory::record($order, 'commercial', null, OrderStatus::Pending->value, $recordedBy, $fromPanel
                 ? 'Pedido registrado desde el panel ('.$data->channel->getLabel().')'
