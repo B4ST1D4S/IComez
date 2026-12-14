@@ -158,7 +158,9 @@
 - Cada guía puede tener un mensajero: un contacto del proveedor con acceso de mensajero (`supplier_dispatches.courier_contact_id`).
 - El encargado lo elige en la misma tarjeta de la guía. Con «+ Nuevo mensajero» lo crea con nombre y celular y queda asignado en el mismo paso. Su enlace personal se genera solo.
 - «Enviar al mensajero» abre WhatsApp con la guía (sin costos) y el enlace personal del mensajero para marcar Despachada, Entregada o Novedad. Queda la hora de envío.
-- «Enviar al proveedor» abre WhatsApp al contacto principal del proveedor con la guía.
+- La lista trae los contactos del proveedor (con acceso de mensajero o sin acceso aún) y los mensajeros de IComez (usuarios con rol mensajero). Al elegir uno de IComez se crea como contacto del proveedor con su correo, para darle su enlace personal; un contacto sin acceso recibe el de mensajero.
+- «Nuevo mensajero» está a la vista junto a la lista. «Enviar al mensajero» siempre se ve: si la guía aún no tiene mensajero, abre el alta rápida.
+- En el mini módulo no hay «Enviar al proveedor» (quien entra ya es el proveedor); en el panel de IComez sí está, como «WhatsApp proveedor».
 - El mensajero ve solo sus guías y las que no tienen mensajero; no puede reasignar.
 - IComez hace lo mismo desde el panel: columna «Mensajero» y acciones «Mensajero», «WhatsApp mensajero» y «WhatsApp proveedor».
 - El cambio de mensajero queda en el historial de la guía y avisa en la campana.

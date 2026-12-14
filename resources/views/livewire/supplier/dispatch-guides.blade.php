@@ -149,39 +149,54 @@
                 @php
                     $guideService = app(\App\Domain\Orders\SupplierDispatches::class);
                     $courierWa = $guide->courier !== null ? $guideService->courierWhatsappLink($guide) : null;
-                    $supplierWa = $supplierPhone !== null && $access !== \App\Enums\DispatchAccessRole::Courier ? $guideService->whatsappLink($guide) : null;
                     $canAssign = $access->canAssignCourier() && $guide->status->isOpen();
                 @endphp
                 <div class="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-ink-200 p-3 text-sm">
                     <x-heroicon-o-truck class="size-5 text-ink-500"/>
                     <span class="font-medium">Mensajero:</span>
                     @if ($canAssign)
-                        <select wire:change="assignCourier({{ $guide->id }}, $event.target.value)" class="field h-10 w-auto min-w-44" aria-label="Mensajero de {{ $guide->code }}">
+                        <select wire:key="courier-{{ $guide->id }}-{{ $guide->courier_contact_id }}" wire:change="assignCourier({{ $guide->id }}, $event.target.value)" class="field h-11 w-auto min-w-52 py-0 leading-normal" aria-label="Mensajero de {{ $guide->code }}">
                             <option value="">Sin asignar</option>
-                            @foreach ($couriers as $courier)
-                                <option value="{{ $courier->id }}" @selected($guide->courier_contact_id === $courier->id)>{{ $courier->name }}</option>
-                            @endforeach
-                            <option value="new">+ Nuevo mensajero</option>
+                            @if ($courierOptions['supplier'] !== [])
+                                <optgroup label="Mensajeros del proveedor">
+                                    @foreach ($courierOptions['supplier'] as $value => $name)
+                                        <option value="{{ $value }}" @selected('c:'.$guide->courier_contact_id === $value)>{{ $name }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                            @if ($courierOptions['icomez'] !== [])
+                                <optgroup label="Mensajeros de IComez">
+                                    @foreach ($courierOptions['icomez'] as $value => $name)
+                                        <option value="{{ $value }}">{{ $name }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
                         </select>
+                        <button type="button" wire:click="startNewCourier({{ $guide->id }})" class="inline-flex h-11 items-center gap-1.5 rounded-xl border border-volt-300 px-3 text-sm font-semibold text-volt-700 transition hover:bg-volt-50" title="Crear un mensajero rápido">
+                            <x-heroicon-o-user-plus class="size-5"/> Nuevo mensajero
+                        </button>
                     @else
                         <span>{{ $guide->courier?->name ?? 'Sin asignar' }}@if ($myContactId !== null && $guide->courier_contact_id === $myContactId) (tú)@endif</span>
                     @endif
-                    <div class="ml-auto flex flex-wrap gap-1.5">
-                        @if ($courierWa !== null && $access->canAssignCourier())
-                            <a href="{{ $courierWa }}" target="_blank" rel="noopener" wire:click="courierSent({{ $guide->id }})"
-                               class="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700" title="Enviar la guía por WhatsApp al mensajero">
-                                <x-heroicon-o-chat-bubble-left-right class="size-5"/> Enviar al mensajero
-                            </a>
-                        @elseif ($guide->courier !== null && $access->canAssignCourier())
-                            <span class="text-xs text-amber-700">{{ $guide->courier->name }} no tiene celular registrado.</span>
-                        @endif
-                        @if ($supplierWa !== null)
-                            <a href="{{ $supplierWa }}" target="_blank" rel="noopener"
-                               class="inline-flex h-10 items-center gap-2 rounded-xl border border-emerald-300 px-4 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50" title="Enviar la guía por WhatsApp al proveedor">
-                                <x-heroicon-o-chat-bubble-left-right class="size-5"/> Enviar al proveedor
-                            </a>
-                        @endif
-                    </div>
+                    {{-- «Enviar al mensajero» siempre a la vista: sin mensajero abre el alta rápida. --}}
+                    @if ($access->canAssignCourier() && $guide->status->isOpen())
+                        <div class="ml-auto flex flex-wrap items-center gap-2">
+                            @if ($courierWa !== null)
+                                <a href="{{ $courierWa }}" target="_blank" rel="noopener" wire:click="courierSent({{ $guide->id }})"
+                                   class="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700" title="Enviar la guía por WhatsApp al mensajero">
+                                    <x-heroicon-o-chat-bubble-left-right class="size-5"/> Enviar al mensajero
+                                </a>
+                            @else
+                                @if ($guide->courier !== null)
+                                    <span class="text-xs text-amber-600">{{ $guide->courier->name }} no tiene celular registrado.</span>
+                                @endif
+                                <button type="button" wire:click="startNewCourier({{ $guide->id }})"
+                                        class="inline-flex h-11 items-center gap-2 rounded-xl border border-emerald-400 px-4 text-sm font-semibold text-emerald-600 transition hover:bg-emerald-50" title="Primero elige o crea el mensajero">
+                                    <x-heroicon-o-chat-bubble-left-right class="size-5"/> Enviar al mensajero
+                                </button>
+                            @endif
+                        </div>
+                    @endif
                     @if ($guide->courier_sent_at && $guide->courier)
                         <p class="w-full text-xs text-ink-500">Guía enviada a {{ $guide->courier->name }} el {{ $guide->courier_sent_at->timezone('America/Bogota')->format('d/m g:i a') }}.</p>
                     @endif

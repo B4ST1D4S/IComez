@@ -17,6 +17,7 @@ use App\Models\ProductVariant;
 use App\Models\ShippingZone;
 use App\Models\SupplierConfirmation;
 use App\Models\SupplierDispatch;
+use App\Models\User;
 use App\Notifications\SupplierDispatchCreated;
 use App\Notifications\SupplierDispatchMail;
 use App\Notifications\SupplierDispatchUpdated;
@@ -538,8 +539,9 @@ it('el encargado crea y asigna el mensajero en la guía y le envía la guía por
 
     Livewire::test(DispatchGuides::class, ['token' => $token])
         ->assertSee('Sin asignar')
-        ->assertSee('Enviar al proveedor')
-        ->call('assignCourier', $dispatch->id, 'new')
+        ->assertSee('Enviar al mensajero')
+        ->assertDontSee('Enviar al proveedor')
+        ->call('startNewCourier', $dispatch->id)
         ->assertSet('addingCourierFor', $dispatch->id)
         ->set('newCourierName', 'Pedro Moto')
         ->set('newCourierPhone', '310 222 3344')
@@ -577,7 +579,7 @@ it('el mensajero solo ve sus guías y las que no tienen mensajero; no puede reas
     Livewire::test(DispatchGuides::class, ['token' => $juan->dispatch_token])
         ->assertSee($mine->code)->assertSee($free->code)->assertDontSee($other->code)
         ->assertDontSee('Enviar al proveedor')
-        ->call('assignCourier', $mine->id, (string) $luis->id)
+        ->call('assignCourier', $mine->id, 'c:'.$luis->id)
         ->assertSet('problem', 'Esa guía no está disponible.');
 
     expect($mine->fresh()->courier_contact_id)->toBe($juan->id);
@@ -598,4 +600,30 @@ it('IComez asigna el mensajero desde el panel y ve el WhatsApp al mensajero (D-4
         ->assertTableActionVisible('whatsappCourier', $dispatch->fresh());
 
     expect($dispatch->fresh()->courier->name)->toBe('Carlos');
+});
+
+it('la lista de mensajeros trae los contactos del proveedor y los mensajeros de IComez (D-47)', function () {
+    actingAsRole('admin');
+    codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $supplier = $dispatch->supplier;
+    $contact = $supplier->contacts()->create(['name' => 'Rosa Domicilios', 'whatsapp' => '3011112222']);
+    $icomezCourier = User::factory()->create(['organization_id' => $supplier->organization_id, 'name' => 'Mario IComez', 'phone' => '3023334444', 'is_active' => true]);
+    $icomezCourier->assignRole('courier');
+
+    $component = Livewire::test(DispatchGuides::class, ['token' => $supplier->dispatch_token])
+        ->assertSee('Rosa Domicilios')->assertSee('Mario IComez')->assertSee('Mensajeros de IComez')
+        ->call('assignCourier', $dispatch->id, 'u:'.$icomezCourier->id)
+        ->assertHasNoErrors();
+
+    $courier = $dispatch->fresh()->courier;
+    expect($courier->name)->toBe('Mario IComez')
+        ->and($courier->dispatch_role)->toBe('courier')
+        ->and($courier->dispatch_token)->not->toBeEmpty()
+        ->and(app(SupplierDispatches::class)->courierWhatsappLink($dispatch->fresh()))->toContain('573023334444');
+
+    $component->call('assignCourier', $dispatch->id, 'c:'.$contact->id);
+    expect($dispatch->fresh()->courier_contact_id)->toBe($contact->id)
+        ->and($contact->fresh()->dispatch_role)->toBe('courier')
+        ->and(array_values(SupplierDispatches::courierOptions($supplier)['icomez']))->toBe([]);
 });

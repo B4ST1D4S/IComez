@@ -420,14 +420,70 @@ class SupplierDispatches
     }
 
     /**
-     * Mensajeros del proveedor: sus contactos con acceso de mensajero (D-47).
+     * Contactos del proveedor que pueden llevar guías: los que tienen acceso de mensajero y los
+     * que aún no tienen acceso (al asignarlos reciben su enlace de mensajero). D-47.
      *
      * @return Collection<int, SupplierContact>
      */
     public static function couriers(Supplier $supplier): Collection
     {
         return SupplierContact::query()->where('supplier_id', $supplier->id)
-            ->where('dispatch_role', DispatchAccessRole::Courier->value)->orderBy('name')->get();
+            ->where(fn ($query) => $query->where('dispatch_role', DispatchAccessRole::Courier->value)->orWhereNull('dispatch_role'))
+            ->orderByRaw('dispatch_role is null')->orderBy('name')->get();
+    }
+
+    /**
+     * Opciones de la lista de mensajeros: los del proveedor («c:ID») y los mensajeros de IComez
+     * («u:ID», usuarios con rol mensajero) que aún no están como contacto del proveedor.
+     *
+     * @return array{supplier: array<string, string>, icomez: array<string, string>}
+     */
+    public static function courierOptions(Supplier $supplier): array
+    {
+        $contacts = self::couriers($supplier);
+        $emails = $contacts->pluck('email')->filter()->map(fn ($email) => mb_strtolower((string) $email))->all();
+
+        $icomez = User::query()->role('courier')->where('organization_id', $supplier->organization_id)->where('is_active', true)->orderBy('name')->get()
+            ->reject(fn (User $user) => in_array(mb_strtolower((string) $user->email), $emails, true));
+
+        return [
+            'supplier' => $contacts->mapWithKeys(fn (SupplierContact $contact) => ['c:'.$contact->id => $contact->name])->all(),
+            'icomez' => $icomez->mapWithKeys(fn (User $user) => ['u:'.$user->id => $user->name])->all(),
+        ];
+    }
+
+    /**
+     * Convierte la opción elegida en el contacto mensajero del proveedor. Un mensajero de IComez
+     * queda como contacto del proveedor (mismo correo) para tener su enlace personal de guías.
+     */
+    public function courierFromChoice(Supplier $supplier, ?string $choice): ?int
+    {
+        if (blank($choice)) {
+            return null;
+        }
+
+        [$kind, $id] = array_pad(explode(':', (string) $choice, 2), 2, '');
+
+        if ($kind === 'u') {
+            $user = User::query()->role('courier')->where('organization_id', $supplier->organization_id)->where('is_active', true)->find((int) $id);
+
+            if ($user === null) {
+                throw new OrderRuleException('Ese mensajero de IComez no está disponible.');
+            }
+
+            $contact = $supplier->contacts()->whereRaw('lower(email) = ?', [mb_strtolower((string) $user->email)])->first()
+                ?? $supplier->contacts()->create([
+                    'name' => $user->name,
+                    'position' => 'Mensajero de IComez',
+                    'email' => $user->email,
+                    'whatsapp' => filled($user->phone) ? CheckoutData::normalizePhone((string) $user->phone) : null,
+                    'dispatch_role' => DispatchAccessRole::Courier->value,
+                ]);
+
+            return $contact->id;
+        }
+
+        return (int) ($kind === 'c' ? $id : $choice);
     }
 
     /** Crea un mensajero en un paso (nombre + celular) con su enlace personal listo. */
@@ -463,10 +519,15 @@ class SupplierDispatches
                 throw new OrderRuleException("La guía está «{$locked->status->getLabel()}»: ya no cambia de mensajero.");
             }
 
-            $courier = $contactId === null ? null : self::couriers($locked->supplier)->firstWhere('id', $contactId);
+            $courier = $contactId === null ? null : SupplierContact::query()->where('supplier_id', $locked->supplier_id)->find($contactId);
 
             if ($contactId !== null && $courier === null) {
                 throw new OrderRuleException('Ese mensajero no es de este proveedor.');
+            }
+
+            // Un contacto sin acceso recibe el de mensajero al asignarle su primera guía.
+            if ($courier !== null && blank($courier->dispatch_role)) {
+                $courier->update(['dispatch_role' => DispatchAccessRole::Courier->value]);
             }
 
             if ($locked->courier_contact_id === $courier?->id) {

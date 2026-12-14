@@ -141,10 +141,13 @@ class SupplierDispatchResource extends Resource
                     ->visible(fn (SupplierDispatch $record) => $record->status->isOpen() && (auth()->user()?->can('orders.logistics') ?? false))
                     ->modalHeading(fn (SupplierDispatch $record) => "Mensajero de la guía {$record->code}")
                     ->modalDescription('Elige uno de los mensajeros del proveedor o crea uno nuevo con su celular. Luego envíale la guía con «WhatsApp mensajero».')
-                    ->fillForm(fn (SupplierDispatch $record) => ['courier' => $record->courier_contact_id])
+                    ->fillForm(fn (SupplierDispatch $record) => ['courier' => $record->courier_contact_id !== null ? 'c:'.$record->courier_contact_id : null])
                     ->schema(fn (SupplierDispatch $record) => [
                         Select::make('courier')->label('Mensajero')->native(false)->placeholder('Sin asignar')
-                            ->options(SupplierDispatches::couriers($record->supplier)->pluck('name', 'id')->all()),
+                            ->options(fn () => array_filter([
+                                'Mensajeros del proveedor' => SupplierDispatches::courierOptions($record->supplier)['supplier'],
+                                'Mensajeros de IComez' => SupplierDispatches::courierOptions($record->supplier)['icomez'],
+                            ])),
                         TextInput::make('new_name')->label('…o crea uno nuevo: nombre')->maxLength(120),
                         TextInput::make('new_phone')->label('Celular (WhatsApp)')->tel()->maxLength(20)->requiredWith('new_name'),
                     ])
@@ -154,7 +157,7 @@ class SupplierDispatchResource extends Resource
                         try {
                             $courierId = filled($data['new_name'] ?? null)
                                 ? $service->addCourier($record->supplier, $data['new_name'], $data['new_phone'] ?? null)->id
-                                : (filled($data['courier'] ?? null) ? (int) $data['courier'] : null);
+                                : $service->courierFromChoice($record->supplier, $data['courier'] ?? null);
                             $service->assignCourier($record, $courierId, self::user());
                         } catch (OrderRuleException $exception) {
                             Notification::make()->danger()->title($exception->getMessage())->send();

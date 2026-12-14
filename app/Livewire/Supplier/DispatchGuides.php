@@ -188,7 +188,8 @@ class DispatchGuides extends Component
         }
 
         try {
-            $this->service($dispatches)->assignCourier($dispatch, filled($contactId) ? (int) $contactId : null, $this->portalUser(), $this->via());
+            $courierId = $this->service($dispatches)->courierFromChoice($this->supplier(), $contactId);
+            $this->service($dispatches)->assignCourier($dispatch, $courierId, $this->portalUser(), $this->via());
         } catch (OrderRuleException $exception) {
             $this->problem = $exception->getMessage();
 
@@ -222,6 +223,16 @@ class DispatchGuides extends Component
 
         $this->reset('addingCourierFor', 'newCourierName', 'newCourierPhone');
         $this->status = "Mensajero {$courier->name} creado y asignado a {$dispatch->code}. Envíale la guía por WhatsApp.";
+    }
+
+    /** Abre el formulario rápido de mensajero nuevo en la guía. */
+    public function startNewCourier(int $dispatchId): void
+    {
+        $this->status = $this->problem = null;
+
+        if ($this->managedGuide($dispatchId) !== null) {
+            $this->addingCourierFor = $dispatchId;
+        }
     }
 
     public function cancelNewCourier(): void
@@ -306,8 +317,7 @@ class DispatchGuides extends Component
             'collected' => (int) $awaiting->sum('amount_to_collect'),
             'signedIn' => $this->portalUser() !== null,
             'access' => $this->access(),
-            'couriers' => $this->access()->canAssignCourier() ? SupplierDispatches::couriers($supplier) : collect(),
-            'supplierPhone' => SupplierDispatches::supplierPhone($supplier),
+            'courierOptions' => $this->access()->canAssignCourier() ? SupplierDispatches::courierOptions($supplier) : ['supplier' => [], 'icomez' => []],
             'myContactId' => $courierId,
         ]);
     }
