@@ -126,7 +126,7 @@
             @elseif ($step === 4)
                 ¡Pedido entregado! Gracias por comprar en IComez.
             @else
-                {{ $order->status->customerMessage() }}
+                {{ $order->status->customerMessage($order->payment_method) }}
             @endif
         </p>
 
@@ -155,6 +155,27 @@
                 @error('location') <p class="mt-1.5 text-xs text-rose-600">{{ $message }}</p> @enderror
             </div>
         @endif
+    @endif
+
+    @if ($parcels->isNotEmpty())
+        {{-- Envíos que despacha directamente un aliado (D-40): el cliente ve cada paquete sin ver de quién es. --}}
+        <div class="mt-6 rounded-2xl border border-ink-200/70 p-4">
+            <p class="text-sm font-semibold">{{ $parcels->count() > 1 || $parcelsArePartial ? 'Tu pedido llega en partes' : 'Tu envío' }}</p>
+            <ul class="mt-3 grid gap-3">
+                @foreach ($parcels as $parcel)
+                    <li class="flex items-start gap-3 text-sm">
+                        <x-dynamic-component :component="$parcel->status->getIcon()" @class(['mt-0.5 size-5 shrink-0', 'text-emerald-600' => $parcel->status === \App\Enums\SupplierDispatchStatus::Delivered, 'text-rose-600' => in_array($parcel->status->value, ['incident', 'returned', 'rejected']), 'text-volt-600' => ! in_array($parcel->status->value, ['delivered', 'incident', 'returned', 'rejected'])])/>
+                        <div class="min-w-0">
+                            <p class="font-medium">{{ $parcel->status->customerLabel() }}</p>
+                            <p class="text-ink-500">{{ collect($parcel->items)->map(fn ($item) => $item['quantity'].' × '.$item['name'])->implode(', ') }}</p>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+            @if ($parcelsArePartial)
+                <p class="mt-3 text-xs text-ink-500">El resto de tu pedido sigue el avance de arriba.</p>
+            @endif
+        </div>
     @endif
 
     @if ($shipment)

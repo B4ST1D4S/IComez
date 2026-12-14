@@ -67,8 +67,12 @@ enum OrderStatus: string implements HasColor, HasLabel
     }
 
     /** Texto para el cliente en la página de seguimiento. */
-    public function customerMessage(): string
+    public function customerMessage(?PaymentMethod $method = null): string
     {
+        if ($this === self::Confirmed && $method === PaymentMethod::CashOnDelivery) {
+            return 'Confirmamos la disponibilidad de tu pedido. Lo pagas al recibirlo: ten el valor a la mano.';
+        }
+
         return match ($this) {
             self::Draft, self::Pending => 'Recibimos tu pedido. Estamos confirmando la disponibilidad con nuestros aliados; te escribiremos por WhatsApp antes de cobrarte.',
             self::Confirmed => 'Confirmamos la disponibilidad de tu pedido. Te enviamos las instrucciones de pago por WhatsApp.',

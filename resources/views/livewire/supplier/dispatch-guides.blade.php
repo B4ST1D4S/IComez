@@ -6,14 +6,35 @@
 <div>
     <h1 class="font-display text-2xl font-semibold tracking-tight">Guías de {{ $supplier->name }}</h1>
     <p class="mt-1 text-sm text-ink-500">
-        Aquí llegan las entregas que despachas tú. Marca cada paso y IComez lo ve al instante: <strong>Aceptar</strong>, <strong>Despachada</strong>, <strong>Entregada y cobrada</strong>, <strong>Novedad</strong> o <strong>Devuelta</strong>.
+        @switch ($access)
+            @case (\App\Enums\DispatchAccessRole::Courier)
+                Tus entregas. Llama al cliente antes de salir; marca <strong>Despachada</strong>, <strong>Entregada y cobrada</strong> o <strong>Novedad</strong> y IComez lo ve al instante.
+                @break
+            @case (\App\Enums\DispatchAccessRole::Payments)
+                Lo cobrado en las entregas. Cuando le transfieras a IComez, marca las guías y pulsa <strong>Ya transferí a IComez</strong>.
+                @break
+            @default
+                Aquí llegan las entregas que despachas tú. Marca cada paso y IComez lo ve al instante: <strong>Aceptar</strong>, <strong>Despachada</strong>, <strong>Entregada y cobrada</strong>, <strong>Novedad</strong> o <strong>Devuelta</strong>.
+        @endswitch
     </p>
 
-    <div class="mt-5 grid gap-3 sm:grid-cols-3">
+    <div @class(['mt-5 grid gap-3', 'sm:grid-cols-3' => $access->seesMoney(), 'grid-cols-3' => ! $access->seesMoney()])>
+        @if (isset($counts['open']))
         <div class="card p-4">
             <p class="text-xs uppercase tracking-wide text-ink-500">Por despachar</p>
             <p class="mt-1 font-display text-2xl font-semibold">{{ $counts['open'] }}</p>
         </div>
+        @endif
+        @if (! $access->seesMoney())
+        <div class="card p-4">
+            <p class="text-xs uppercase tracking-wide text-ink-500">En camino</p>
+            <p class="mt-1 font-display text-2xl font-semibold">{{ $counts['dispatched'] }}</p>
+        </div>
+        <div class="card p-4">
+            <p class="text-xs uppercase tracking-wide text-ink-500">Novedad</p>
+            <p class="mt-1 font-display text-2xl font-semibold text-rose-600">{{ $counts['incident'] }}</p>
+        </div>
+        @else
         <div class="card p-4">
             <p class="text-xs uppercase tracking-wide text-ink-500">Cobrado sin transferir</p>
             <p class="mt-1 font-display text-2xl font-semibold">{{ $cop($collected) }}</p>
@@ -22,6 +43,7 @@
             <p class="text-xs uppercase tracking-wide text-ink-500">Por transferir a IComez</p>
             <p class="mt-1 font-display text-2xl font-semibold text-amber-600">{{ $cop($owed) }}</p>
         </div>
+        @endif
     </div>
 
     @if ($status)
@@ -33,7 +55,7 @@
     @endif
 
     <div class="mt-5 flex flex-wrap gap-1 rounded-2xl bg-ink-100 p-1 text-sm font-medium">
-        @foreach (\App\Livewire\Supplier\DispatchGuides::TABS as $key => $tabInfo)
+        @foreach (collect(\App\Livewire\Supplier\DispatchGuides::TABS)->only($access->tabs()) as $key => $tabInfo)
             <button type="button" wire:click="$set('tab', '{{ $key }}')" @class(['rounded-xl px-3 py-1.5', 'bg-surface text-ink-900 shadow-sm' => $tab === $key, 'text-ink-500' => $tab !== $key])>
                 {{ $tabInfo['label'] }}
                 @if ($counts[$key] > 0)<span class="ml-1 rounded-full bg-ink-200 px-1.5 text-xs">{{ $counts[$key] }}</span>@endif
@@ -41,14 +63,32 @@
         @endforeach
     </div>
 
+    @if ($tab === 'to_pay' && $guides->isNotEmpty() && $access->canReportPayment())
+        {{-- «Ya transferí a IComez» (D-40): marca las guías y deja la observación del pago. --}}
+        <div class="mt-4 rounded-2xl border border-volt-200 bg-volt-50/60 p-4">
+            <p class="text-sm font-semibold">¿Ya le transferiste a IComez? Marca las guías y cuéntanos cómo pagaste.</p>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" wire:click="$set('selected', {{ json_encode($guides->pluck('id')->map(fn ($id) => (string) $id)->values()) }})" class="btn-ghost h-10 text-sm">Marcar todas ({{ $cop($owed) }})</button>
+                <input type="text" wire:model="paymentNote" maxlength="490" placeholder="Observación: Nequi 300…, ref. 12345, 14/12" class="field h-10 min-w-0 flex-1">
+                <button type="button" wire:click="reportPayment" wire:loading.attr="disabled" class="btn-primary h-10">Ya transferí a IComez</button>
+            </div>
+        </div>
+    @endif
+
     <div class="mt-4 space-y-4">
         @forelse ($guides as $guide)
             <article wire:key="guide-{{ $guide->id }}" class="card p-5">
                 <header class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        @if ($tab === 'to_pay' && $access->canReportPayment())
+                            <input type="checkbox" wire:model="selected" value="{{ $guide->id }}" class="mt-1 size-5 accent-volt-600" aria-label="Marcar {{ $guide->code }} como transferida">
+                        @endif
                     <div>
                         <p class="font-mono text-sm text-ink-500">{{ $guide->code }} · Pedido {{ $guide->order->code }}</p>
                         <p class="mt-0.5 font-display text-lg font-semibold">{{ $guide->customer_name }} · {{ $guide->city }}</p>
-                        <p class="text-xs text-ink-500">{{ $guide->payment_method->getLabel() }} · {{ $guide->created_at->timezone('America/Bogota')->format('d/m/Y g:i a') }}</p>
+                        <p class="text-xs text-ink-500">{{ $guide->payment_method->getLabel() }} · {{ $guide->created_at->timezone('America/Bogota')->format('d/m/Y g:i a') }}
+                            · <a href="{{ $token ? route('supplier.dispatches.print', [$token, $guide->id]) : route('dispatches.print', $guide->id) }}" target="_blank" rel="noopener" class="font-medium text-volt-600 underline">Imprimir guía</a></p>
+                    </div>
                     </div>
                     <span @class([
                         'rounded-full px-3 py-1 text-xs font-semibold',
@@ -57,8 +97,11 @@
                         'bg-emerald-100 text-emerald-800' => $guide->status->value === 'delivered',
                         'bg-rose-100 text-rose-800' => in_array($guide->status->value, ['returned', 'rejected']),
                         'bg-ink-100 text-ink-600' => $guide->status->value === 'cancelled',
-                    ])>{{ $guide->status->getLabel() }}@if ($guide->settled_at) · pagada a IComez @endif</span>
+                    ])>{{ $guide->status->getLabel() }}@if ($guide->settled_at) · pago confirmado por IComez @elseif ($guide->payment_reported_at) · pago reportado, IComez confirmando @endif</span>
                 </header>
+                @if ($guide->payment_report_note)
+                    <p class="mt-2 text-sm text-ink-600">Tu observación del pago: {{ $guide->payment_report_note }} ({{ $guide->payment_reported_at?->timezone('America/Bogota')->format('d/m/Y g:i a') }})</p>
+                @endif
 
                 <dl class="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                     <div><dt class="text-xs uppercase tracking-wide text-ink-500">Dirección / barrio</dt><dd>{{ $guide->address }}{{ $guide->neighborhood ? ', '.$guide->neighborhood : '' }}@if ($mapUrl = $guide->order->deliveryMapUrl()) · <a href="{{ $mapUrl }}" target="_blank" rel="noopener" class="font-medium text-volt-600 underline">Ver ubicación</a>@endif</dd></div>
@@ -76,20 +119,25 @@
                 </dl>
 
                 <div class="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-ink-50 p-4 text-sm sm:grid-cols-4">
-                    <div><p class="text-xs text-ink-500">Valor a cobrar</p><p class="font-semibold">{{ $cop($guide->amount_to_collect) }}</p></div>
+                    <div><p class="text-xs text-ink-500">Valor a cobrar</p><p class="font-semibold">{{ $cop($guide->amount_to_collect) }}</p>
+                        <p class="text-xs text-ink-500">Productos {{ $cop($guide->amount_to_collect - $guide->shipping_charged) }} + envío {{ $cop($guide->shipping_charged) }}</p></div>
+                    @if ($access->seesMoney())
                     <div><p class="text-xs text-ink-500">Tu costo</p><p class="font-semibold">{{ $cop($guide->products_cost) }}</p></div>
                     <div><p class="text-xs text-ink-500">Tu domicilio</p><p class="font-semibold">{{ $cop($guide->delivery_fee) }}</p></div>
                     <div><p class="text-xs text-ink-500">Para IComez</p><p class="font-semibold">{{ $cop($guide->amountForIcomez()) }}</p></div>
+                    @endif
                 </div>
 
-                @if ($guide->status->transitions() !== [] && $guide->status !== \App\Enums\SupplierDispatchStatus::Cancelled)
+                @if ($guide->status->isOpen() || $guide->nextStates() !== [])
                     @php
-                        $moves = collect($guide->status->transitions())->reject(fn ($state) => in_array($state, [\App\Enums\SupplierDispatchStatus::Pending, \App\Enums\SupplierDispatchStatus::Cancelled], true));
+                        $moves = collect($guide->nextStates())->reject(fn ($state) => in_array($state, [\App\Enums\SupplierDispatchStatus::Pending, \App\Enums\SupplierDispatchStatus::Cancelled], true))->filter(fn ($state) => $access->canMoveTo($state));
+                        $canNote = $guide->status->isOpen() && $access->canAnnotate();
                     @endphp
-                    @if ($moves->isNotEmpty())
+                    @if ($moves->isNotEmpty() || $canNote)
                         <div class="mt-4 flex flex-wrap items-center gap-2">
-                            @if ($moves->contains(fn ($state) => $state->requiresNote()))
-                                <input type="text" wire:model="notes.{{ $guide->id }}" maxlength="490" placeholder="Nota (obligatoria para novedad, devolución o sin existencia)" class="field h-10 min-w-0 flex-1">
+                            <input type="text" wire:model="notes.{{ $guide->id }}" maxlength="490" placeholder="Nota: no contesta, quién recibe, punto seguro, hora acordada…" class="field h-10 min-w-0 flex-1">
+                            @if ($canNote)
+                                <button type="button" wire:click="annotate({{ $guide->id }})" wire:loading.attr="disabled" class="btn-ghost h-10">Solo anotar</button>
                             @endif
                             @foreach ($moves as $state)
                                 <button type="button" wire:click="move({{ $guide->id }}, '{{ $state->value }}')" wire:loading.attr="disabled"

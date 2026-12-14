@@ -4,6 +4,7 @@ namespace App\Domain\Orders;
 
 use App\Domain\Orders\Actions\ChangeLogisticsStatus;
 use App\Domain\Orders\Actions\ReviewPayment;
+use App\Enums\DispatchAccessRole;
 use App\Enums\LogisticsStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
@@ -16,11 +17,13 @@ use App\Models\Organization;
 use App\Models\Payment;
 use App\Models\Supplier;
 use App\Models\SupplierConfirmation;
+use App\Models\SupplierContact;
 use App\Models\SupplierDispatch;
 use App\Models\SupplierOffer;
 use App\Models\User;
 use App\Notifications\SupplierDispatchCreated;
 use App\Notifications\SupplierDispatchMail;
+use App\Notifications\SupplierDispatchUpdated;
 use App\Support\WhatsApp;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +50,47 @@ class SupplierDispatches
         private SupplierConfirmations $confirmations,
         private ReviewPayment $reviewPayment,
     ) {}
+
+    /** Nombre de quien actúa desde un enlace personal («Juan (mensajero)»), para el historial. */
+    private ?string $actorName = null;
+
+    /** Quién actúa desde un enlace personal del proveedor (D-41). */
+    public function actingAs(?string $name): static
+    {
+        $this->actorName = filled($name) ? Str::limit((string) $name, 80, '') : null;
+
+        return $this;
+    }
+
+    /**
+     * Resuelve un enlace del mini módulo: el general del proveedor (encargado) o el personal
+     * de un contacto (encargado, pagos o mensajero). Null si no existe.
+     *
+     * @return array{supplier: Supplier, role: DispatchAccessRole, actor: ?string}|null
+     */
+    public static function resolveToken(string $token): ?array
+    {
+        if (strlen($token) !== 64) {
+            return null;
+        }
+
+        $supplier = Supplier::withoutGlobalScopes()->with('organization')->where('dispatch_token', $token)->first();
+
+        if ($supplier !== null) {
+            return ['supplier' => $supplier, 'role' => DispatchAccessRole::Manager, 'actor' => null];
+        }
+
+        $contact = SupplierContact::query()->where('dispatch_token', $token)->whereNotNull('dispatch_role')->first();
+        $supplier = $contact === null ? null : Supplier::withoutGlobalScopes()->with('organization')->find($contact->supplier_id);
+
+        if ($contact === null || $supplier === null) {
+            return null;
+        }
+
+        $role = DispatchAccessRole::from((string) $contact->dispatch_role);
+
+        return ['supplier' => $supplier, 'role' => $role, 'actor' => "{$contact->name} ({$role->shortLabel()})"];
+    }
 
     /**
      * Crea las guías del pedido para los proveedores que despachan su método de pago.
@@ -116,7 +160,7 @@ class SupplierDispatches
                 $dispatch->organization_id = $order->organization_id;
                 $dispatch->status = SupplierDispatchStatus::Pending;
                 $dispatch->sent_at = now();
-                $dispatch->history = [self::entry(null, SupplierDispatchStatus::Pending, null, 'sistema', "Guía creada con el pedido {$order->code}")];
+                $dispatch->history = [$this->entry(null, SupplierDispatchStatus::Pending, null, 'sistema', "Guía creada con el pedido {$order->code}")];
             }
 
             $dispatch->save();
@@ -144,7 +188,7 @@ class SupplierDispatches
             $locked = SupplierDispatch::query()->whereKey($dispatch->id)->lockForUpdate()->with(['order', 'supplier'])->firstOrFail();
             $current = $locked->status;
 
-            if (! $current->canTransitionTo($target)) {
+            if (! in_array($target, $locked->nextStates(), true)) {
                 throw new OrderRuleException("La guía está «{$current->getLabel()}»: no se puede pasar a «{$target->getLabel()}».");
             }
 
@@ -163,13 +207,93 @@ class SupplierDispatches
             // Se guarda antes de mover el pedido: la logística revisa que la guía ya esté despachada.
             $locked->save();
             $orderNote = $this->syncOrder($locked, $target, $by, $note);
-            $locked->history = [...($locked->history ?? []), self::entry($current, $target, $by, $via, collect([$note, $orderNote])->filter()->implode(' · ') ?: null)];
+            $locked->history = [...($locked->history ?? []), $this->entry($current, $target, $by, $via, collect([$note, $orderNote])->filter()->implode(' · ') ?: null)];
             $locked->save();
 
             $dispatch->setRawAttributes($locked->getAttributes(), true);
 
+            if (in_array($target, [SupplierDispatchStatus::Incident, SupplierDispatchStatus::Rejected, SupplierDispatchStatus::Returned], true)) {
+                $this->alertStaff($locked, $by, "{$target->getLabel()}: {$note}");
+            }
+
             return $dispatch;
         });
+    }
+
+    /**
+     * Solo anota algo en la guía sin cambiar su estado (quién recibe, punto seguro, hora
+     * acordada…). Queda en el historial y avisa al equipo.
+     */
+    public function addNote(SupplierDispatch $dispatch, ?User $by, ?string $note, string $via = 'panel'): SupplierDispatch
+    {
+        $note = filled($note) ? Str::limit(trim((string) $note), 490, '') : null;
+
+        if ($note === null) {
+            throw new OrderRuleException('Escribe la nota.');
+        }
+
+        return DB::transaction(function () use ($dispatch, $by, $note, $via): SupplierDispatch {
+            /** @var SupplierDispatch $locked */
+            $locked = SupplierDispatch::query()->whereKey($dispatch->id)->lockForUpdate()->with(['order', 'supplier'])->firstOrFail();
+
+            if (! $locked->status->isOpen()) {
+                throw new OrderRuleException("La guía está «{$locked->status->getLabel()}»: ya no recibe notas.");
+            }
+
+            $locked->last_note = $note;
+            $locked->history = [...($locked->history ?? []), $this->entry($locked->status, $locked->status, $by, $via, $note)];
+            $locked->save();
+            $dispatch->setRawAttributes($locked->getAttributes(), true);
+            $this->alertStaff($locked, $by, "Nota: {$note}");
+
+            return $dispatch;
+        });
+    }
+
+    /**
+     * El proveedor avisa que ya transfirió lo de estas guías entregadas (D-40). Es un aviso con
+     * observación obligatoria; el pago se aprueba solo cuando IComez confirma con `settle`.
+     *
+     * @param  iterable<SupplierDispatch>  $dispatches
+     */
+    public function reportPayment(iterable $dispatches, Supplier $supplier, ?User $by, ?string $note, string $via = 'enlace'): int
+    {
+        $note = filled($note) ? Str::limit(trim((string) $note), 490, '') : null;
+
+        if ($note === null) {
+            throw new OrderRuleException('Escribe la observación del pago: medio, referencia y fecha.');
+        }
+
+        $reported = collect();
+
+        DB::transaction(function () use ($dispatches, $supplier, $by, $note, $via, $reported): void {
+            foreach ($dispatches as $dispatch) {
+                /** @var SupplierDispatch|null $locked */
+                $locked = SupplierDispatch::query()->whereKey($dispatch->id)->where('supplier_id', $supplier->id)->lockForUpdate()->first();
+
+                if ($locked === null || ! $locked->awaitsSettlement() || $locked->payment_reported_at !== null) {
+                    continue;
+                }
+
+                $locked->forceFill([
+                    'payment_reported_at' => now(),
+                    'payment_report_note' => $note,
+                    'history' => [...($locked->history ?? []), [...$this->entry($locked->status, $locked->status, $by, $via, "Reportó el pago a IComez: {$note}")]],
+                ])->save();
+                $reported->push($locked);
+            }
+        });
+
+        if ($reported->isNotEmpty()) {
+            $total = $reported->sum(fn (SupplierDispatch $dispatch) => $dispatch->amountForIcomez());
+            $staff = User::query()->where('organization_id', $supplier->organization_id)->where('is_active', true)->get()
+                ->filter(fn (User $user) => $user->can('payments.approve'));
+            $first = $reported->first()->load(['order', 'supplier']);
+            Notification::send($staff, new SupplierDispatchUpdated($first, "{$supplier->name} reportó que transfirió $".number_format($total, 0, ',', '.')
+                ." de {$reported->count()} ".($reported->count() === 1 ? 'guía' : 'guías').": {$note}. Confírmalo en «Pagadas por el proveedor»."));
+        }
+
+        return $reported->count();
     }
 
     /**
@@ -194,6 +318,9 @@ class SupplierDispatches
                 if (! $locked->awaitsSettlement()) {
                     return;
                 }
+
+                // Sin referencia escrita, se usa la observación que dejó el proveedor al reportar.
+                $reference = filled($reference) ? $reference : $locked->payment_report_note;
 
                 if ($locked->payment !== null && $locked->payment->status === PaymentRecordStatus::PendingReview) {
                     $this->reviewPayment->handle($locked->payment, true, $user, 'Pagado por el proveedor'.($reference ? " · {$reference}" : ''));
@@ -356,6 +483,16 @@ class SupplierDispatches
         Notification::send($staff, new SupplierDispatchCreated($dispatch, $this->whatsappLink($dispatch), $email !== null));
     }
 
+    /** Campana del panel para quien gestiona la logística (menos quien hizo el cambio). */
+    private function alertStaff(SupplierDispatch $dispatch, ?User $by, string $message): void
+    {
+        $staff = User::query()->where('organization_id', $dispatch->organization_id)->where('is_active', true)
+            ->when($by !== null, fn ($query) => $query->whereKeyNot($by->id))->get()
+            ->filter(fn (User $user) => $user->can('orders.logistics'));
+
+        Notification::send($staff, new SupplierDispatchUpdated($dispatch, $message));
+    }
+
     /** Lleva el pedido al estado que corresponde. Devuelve una nota si no se pudo. */
     private function syncOrder(SupplierDispatch $dispatch, SupplierDispatchStatus $target, ?User $by, ?string $note): ?string
     {
@@ -384,7 +521,9 @@ class SupplierDispatches
             $path = match ($target) {
                 SupplierDispatchStatus::Dispatched => [LogisticsStatus::Preparing, LogisticsStatus::Dispatched],
                 SupplierDispatchStatus::Delivered => [LogisticsStatus::Preparing, LogisticsStatus::Dispatched, LogisticsStatus::Delivered],
-                SupplierDispatchStatus::Incident => [LogisticsStatus::Preparing, LogisticsStatus::Dispatched, LogisticsStatus::Incident],
+                // Novedad antes de salir (llamada previa): el pedido no se marca despachado.
+                SupplierDispatchStatus::Incident => $dispatch->dispatched_at === null ? []
+                    : [LogisticsStatus::Preparing, LogisticsStatus::Dispatched, LogisticsStatus::Incident],
                 SupplierDispatchStatus::Returned => [LogisticsStatus::Incident, LogisticsStatus::Returned],
                 default => [],
             };
@@ -449,13 +588,13 @@ class SupplierDispatches
     }
 
     /** @return array{at: string, from: ?string, to: string, by: ?string, via: string, note: ?string} */
-    private static function entry(?SupplierDispatchStatus $from, SupplierDispatchStatus $to, ?User $by, string $via, ?string $note): array
+    private function entry(?SupplierDispatchStatus $from, SupplierDispatchStatus $to, ?User $by, string $via, ?string $note): array
     {
         return [
             'at' => now()->toIso8601String(),
             'from' => $from?->value,
             'to' => $to->value,
-            'by' => $by !== null ? $by->name : ($via === 'sistema' ? 'Sistema' : 'Proveedor'),
+            'by' => $by !== null ? $by->name : ($via === 'sistema' ? 'Sistema' : ($this->actorName ?? 'Proveedor')),
             'via' => $via,
             'note' => $note,
         ];

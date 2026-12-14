@@ -14,10 +14,19 @@
 - Respuestas del usuario: configuración **por proveedor**; acceso **«Ambos»** (enlace sin clave + portal con usuario); recaudo **«las dos opciones»** (pago automático «Por verificar» al entregar + registro manual).
 - Después pidió **reforzar la dirección** pidiendo la ubicación donde quiere recibir el pedido (D-37).
 - Luego pidió que el domicilio del proveedor varíe por zona, sin manejar dos tablas de zonas con la misma información (D-38).
+- En la prueba pidió registrar una novedad antes de despachar (cliente no contesta, quién recibe, zona de riesgo y punto seguro) (D-39).
+- Después pidió:
+  - sincronizar el seguimiento del cliente;
+  - imprimir la guía;
+  - que el proveedor reporte su pago con observación;
+  - editar Zonas de envío como en Excel (D-40);
+  - accesos para solo cuatro personas: administrador de IComez, encargado del proveedor, quien paga y mensajero (D-41).
 - Respaldos:
   - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-guias-contra-entrega-proveedor`;
   - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-ubicacion-en-direccion`;
-  - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-tarifas-domicilio-proveedor`.
+  - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-tarifas-domicilio-proveedor`;
+  - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-novedad-antes-de-despacho`;
+  - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-impresion-pago-reportado-y-edicion-en-linea`.
 
 ## Decisión
 
@@ -99,6 +108,43 @@
   - `shippingDifference()` = cliente − proveedor: 0 neutro, negativo sale de la ganancia. El panel lo muestra en el detalle y en la columna «Domicilio».
 - **Corregir domicilio de una guía puntual:** acción del panel con `orders.logistics`, motivo obligatorio, valor anterior y nuevo en el historial. No se permite en guías ya pagadas por el proveedor, devueltas o canceladas. Si la guía se regenera, la corrección manual se respeta.
 - **El proveedor** ve su domicilio y lo que debe transferir; no ve lo que pagó el cliente de envío ni la ganancia de IComez.
+
+### 9. Novedad antes de despachar y notas (D-39)
+- **Llamada previa:** el domiciliario llama al cliente antes de salir para confirmar dirección, quién recibe o un punto seguro si la zona es de riesgo. Si no contesta o hay algo por resolver, marca **«Reportar novedad»** desde Pendiente o Aceptada, con nota obligatoria.
+- **Novedad antes de salir:** el pedido **no** se marca despachado. Desde ahí la guía puede aceptarse, despacharse, quedar «Sin existencia» o cancelarse. No puede devolverse ni entregarse como si hubiera salido.
+- **Novedad con el paquete en la calle:** igual que antes. El pedido pasa a Novedad y puede reintentarse, entregarse o devolverse. `SupplierDispatch::nextStates()` decide según `dispatched_at`.
+- **«Solo anotar»:** guarda una nota en la guía sin cambiar el estado (quién recibe, hora acordada…), con historial.
+- **Aviso al equipo:** novedad, devolución, sin existencia y notas avisan en la campana a quien tiene `orders.logistics`, con el WhatsApp del cliente.
+- **Valor a cobrar:** el mini módulo lo desglosa en «Productos $X + envío $Y». El envío del cliente es el de «Zonas de envío». Si la zona cobra $0, el domicilio del proveedor sale de la ganancia (no se suma al cobro).
+
+### 10. Sincronía con el cliente, impresión, pago reportado y edición en línea (D-40)
+- **Seguimiento del cliente:** muestra cada envío que despacha un aliado, con su estado en palabras del cliente («Preparando», «En camino», «Entregado», «Novedad: te contactaremos») y sus productos. No nombra al proveedor.
+  - Si el pedido se reparte («llega en partes»), el resto sigue el avance general.
+  - Con contra entrega, «Confirmado» dice «lo pagas al recibirlo» en lugar de hablar de instrucciones de pago.
+- **Guía imprimible:** «Imprimir guía» en el mini módulo y «Imprimir» en el panel abren un rótulo para carta o media carta. Lleva código, cliente, celular, dirección, ubicación, ID, cantidad, valor a cobrar y firmas. **Nunca** lleva costos ni ganancia.
+  - Rutas: `/proveedor/guias/{token}/imprimir/{guía}` y `/guias/{guía}/imprimir` (panel con `orders.view` o portal del proveedor).
+- **«Ya transferí a IComez»:** en «Entregadas por pagar», el proveedor marca guías (o «Marcar todas») y escribe una observación obligatoria con medio, referencia y fecha.
+  - Pasan a «Pagadas a IComez» como «pago reportado, IComez confirmando». Es solo un aviso.
+  - En el panel aparece la pestaña «Pago reportado» y la campana avisa a quien tiene `payments.approve`.
+  - «Pagadas por el proveedor» confirma: aprueba el pago y completa el pedido. Si no se escribe referencia, usa la observación del proveedor.
+  - Todas las guías de un proveedor llegan siempre al mismo enlace.
+- **Zonas de envío en línea:** envío, gratis desde, tiempo de entrega, contra entrega y activa se editan directo en la tabla, como una hoja de cálculo. Se guarda al salir de la casilla, con validación (enteros ≥ 0) y auditoría.
+  - Solo con permiso de gestionar envíos.
+  - El botón «Editar» sigue existiendo, para cambiar el nombre.
+
+### 11. Accesos por persona al mini módulo (D-41)
+- En el mini módulo solo intervienen cuatro personas: el administrador de IComez (panel), el encargado del proveedor, quien paga y el mensajero.
+- En la ficha del proveedor, cada contacto tiene «Acceso a guías» (`supplier_contacts.dispatch_role`) y su propio enlace (`dispatch_token`), que se crea al guardar y se borra al quitar el acceso:
+
+  | Acceso | Ve | Puede |
+  |---|---|---|
+  | Encargado | todas las pestañas y montos | todo |
+  | Pagos | «Entregadas por pagar» y «Pagadas a IComez» | «Ya transferí a IComez» |
+  | Mensajero | Por despachar, Despachadas, Novedad; solo el valor a cobrar (sin costos) | Despachada, Entregada, Novedad, Devuelta, Solo anotar, Imprimir |
+
+- El enlace general del proveedor sigue funcionando como el del encargado.
+- El historial registra quién actuó: «Juan (mensajero)», «Marta (pagos)».
+- Los permisos se validan en el servidor (`DispatchAccessRole`), no solo ocultando botones.
 
 ## Consecuencias
 - Los proveedores que despachan no necesitan cuenta, pero el enlace es un secreto. Regenerarlo invalida el anterior.

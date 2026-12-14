@@ -48,6 +48,8 @@ use Illuminate\Support\Carbon;
  * @property ?string $last_note
  * @property ?int $payment_id
  * @property ?Carbon $settled_at
+ * @property ?Carbon $payment_reported_at El proveedor avisó que ya transfirió (falta que IComez confirme)
+ * @property ?string $payment_report_note
  * @property ?string $settlement_reference
  * @property ?int $settled_by
  * @property ?list<array{at: string, from: ?string, to: string, by: ?string, via: string, note: ?string}> $history
@@ -60,7 +62,7 @@ class SupplierDispatch extends Model
     /** @use HasFactory<SupplierDispatchFactory> */
     use BelongsToOrganization, HasFactory, HasVisibleCode;
 
-    protected $guarded = ['id', 'organization_id', 'code', 'status', 'history', 'settled_at', 'settled_by', 'payment_id'];
+    protected $guarded = ['id', 'organization_id', 'code', 'status', 'history', 'settled_at', 'settled_by', 'payment_id', 'payment_reported_at', 'payment_report_note'];
 
     public static function codePrefix(): string
     {
@@ -96,6 +98,7 @@ class SupplierDispatch extends Model
             'delivered_at' => 'datetime',
             'returned_at' => 'datetime',
             'settled_at' => 'datetime',
+            'payment_reported_at' => 'datetime',
         ];
     }
 
@@ -124,6 +127,28 @@ class SupplierDispatch extends Model
     }
 
     /** Ganancia de IComez en esta guía (sin IVA ni gastos: cobrado − costo − domicilio). */
+    /**
+     * Estados a los que puede pasar esta guía. Una novedad antes de salir no puede «devolverse»
+     * ni «entregarse» como si hubiera salido; una ya despachada no vuelve a aceptarse.
+     *
+     * @return list<SupplierDispatchStatus>
+     */
+    public function nextStates(): array
+    {
+        $states = $this->status->transitions();
+
+        if ($this->status !== SupplierDispatchStatus::Incident) {
+            return $states;
+        }
+
+        $wasDispatched = $this->dispatched_at !== null;
+        $allowed = $wasDispatched
+            ? [SupplierDispatchStatus::Dispatched, SupplierDispatchStatus::Delivered, SupplierDispatchStatus::Returned]
+            : [SupplierDispatchStatus::Accepted, SupplierDispatchStatus::Dispatched, SupplierDispatchStatus::Rejected, SupplierDispatchStatus::Cancelled];
+
+        return array_values(array_filter($states, fn (SupplierDispatchStatus $state) => in_array($state, $allowed, true)));
+    }
+
     /**
      * Envío que pagó el cliente menos el domicilio del proveedor: 0 = neutro, negativo = sale
      * de la ganancia, positivo = queda a favor de IComez.

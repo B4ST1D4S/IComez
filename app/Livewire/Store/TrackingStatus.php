@@ -122,6 +122,8 @@ class TrackingStatus extends Component
             'proofInReview' => $order->payments()->where('source', 'customer')->where('status', PaymentRecordStatus::PendingReview->value)->exists(),
             'paymentDetails' => WhatsApp::paymentDetails($order),
             'shipment' => $order->shipments()->where('kind', 'outbound')->first(),
+            'parcels' => $parcels = $order->supplierDispatches()->whereNot('status', 'cancelled')->get(['id', 'status', 'items']),
+            'parcelsArePartial' => $parcels->sum(fn ($parcel) => count($parcel->items)) < $order->items()->count(),
         ]);
     }
 

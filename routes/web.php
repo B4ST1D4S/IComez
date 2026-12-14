@@ -12,6 +12,7 @@ use App\Http\Controllers\Store\SellerPortalController;
 use App\Http\Controllers\Store\ThemePreviewController;
 use App\Http\Controllers\Store\TrackingController;
 use App\Http\Controllers\SupplierConfirmationController;
+use App\Http\Controllers\SupplierDispatchPrintController;
 use App\Http\Middleware\TrackStoreVisit;
 use App\Livewire\Store\Catalog;
 use App\Livewire\Store\Checkout;
@@ -84,6 +85,9 @@ Route::post('/proveedor/confirmar/{token}', [SupplierConfirmationController::cla
 
 // Mini módulo de guías del proveedor que despacha él mismo (D-36), por enlace secreto y sin cuenta.
 Route::livewire('/proveedor/guias/{token}', DispatchGuides::class)->middleware('throttle:60,1')->name('supplier.dispatches');
+Route::get('/proveedor/guias/{token}/imprimir/{dispatch}', [SupplierDispatchPrintController::class, 'byToken'])->middleware('throttle:60,1')->whereNumber('dispatch')->name('supplier.dispatches.print');
+// Guía imprimible para el panel y el portal del proveedor con usuario (D-40).
+Route::get('/guias/{dispatch}/imprimir', [SupplierDispatchPrintController::class, 'byUser'])->middleware('auth')->whereNumber('dispatch')->name('dispatches.print');
 
 // Hoja de precios del proveedor por enlace secreto (ADR-010), sin cuenta.
 Route::livewire('/proveedor/precios/{token}', PriceSheet::class)->middleware('throttle:30,1')->name('supplier.prices');

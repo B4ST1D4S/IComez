@@ -70,10 +70,24 @@ enum SupplierDispatchStatus: string implements HasColor, HasIcon, HasLabel
             self::Rejected => 'No tengo existencia',
             self::Dispatched => 'Despachada',
             self::Delivered => 'Entregada y cobrada',
-            self::Incident => 'Novedad',
+            self::Incident => 'Reportar novedad',
             self::Returned => 'Devuelta',
             self::Cancelled => 'Cancelar guía',
             self::Pending => 'Volver a pendiente',
+        };
+    }
+
+    /** Lo que ve el cliente en su seguimiento (sin nombrar al proveedor). */
+    public function customerLabel(): string
+    {
+        return match ($this) {
+            self::Pending, self::Accepted => 'Preparando tu envío',
+            self::Dispatched => 'En camino: ten tu celular a la mano',
+            self::Delivered => 'Entregado',
+            self::Incident => 'Tenemos una novedad: te contactaremos por WhatsApp',
+            self::Returned => 'Devuelto: te contactaremos por WhatsApp',
+            self::Rejected => 'Sin existencia: te contactaremos por WhatsApp',
+            self::Cancelled => 'Cancelado',
         };
     }
 
@@ -83,14 +97,21 @@ enum SupplierDispatchStatus: string implements HasColor, HasIcon, HasLabel
         return in_array($this, [self::Incident, self::Returned, self::Rejected, self::Cancelled], true);
     }
 
-    /** @return list<self> */
+    /**
+     * Novedad también antes de salir (D-39): el domiciliario llama al cliente para confirmar
+     * dirección, quién recibe o un punto seguro; si no contesta, queda en «Novedad».
+     * Desde una novedad sin despachar se puede aceptar, despachar, negar existencia o cancelar;
+     * con el paquete ya en la calle, entregar o devolver (lo filtra `SupplierDispatch::nextStates`).
+     *
+     * @return list<self>
+     */
     public function transitions(): array
     {
         return match ($this) {
-            self::Pending => [self::Accepted, self::Dispatched, self::Rejected, self::Cancelled],
-            self::Accepted => [self::Dispatched, self::Rejected, self::Cancelled],
+            self::Pending => [self::Accepted, self::Dispatched, self::Incident, self::Rejected, self::Cancelled],
+            self::Accepted => [self::Dispatched, self::Incident, self::Rejected, self::Cancelled],
             self::Dispatched => [self::Delivered, self::Incident],
-            self::Incident => [self::Dispatched, self::Delivered, self::Returned],
+            self::Incident => [self::Accepted, self::Dispatched, self::Delivered, self::Returned, self::Rejected, self::Cancelled],
             self::Rejected => [self::Accepted, self::Cancelled],
             self::Delivered => [self::Returned],
             self::Returned, self::Cancelled => [],

@@ -14,6 +14,7 @@ use App\Models\Payment;
 use App\Models\ShippingZone;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
 
 it('el administrador abre pedidos, clientes y zonas de envío', function () {
     $user = actingAsRole('admin');
@@ -83,6 +84,35 @@ it('crea y activa una zona de envío con su tarifa', function () {
 
     $zone = ShippingZone::query()->sole();
     expect($zone->fee)->toBe(12_000)->and($zone->is_active)->toBeTrue();
+});
+
+it('las zonas de envío se editan en la tabla, como una hoja de cálculo', function () {
+    actingAsRole('logistics');
+    $zone = ShippingZone::factory()->create(['name' => 'Villagorgona', 'fee' => 0, 'allows_cash_on_delivery' => true]);
+
+    Livewire::test(ManageShippingZones::class)
+        ->call('updateTableColumnState', 'fee', (string) $zone->id, '25000')
+        ->call('updateTableColumnState', 'free_shipping_from', (string) $zone->id, '')
+        ->call('updateTableColumnState', 'allows_cash_on_delivery', (string) $zone->id, false);
+
+    $zone->refresh();
+    expect($zone->fee)->toBe(25_000)
+        ->and($zone->free_shipping_from)->toBeNull()
+        ->and($zone->allows_cash_on_delivery)->toBeFalse();
+
+    Livewire::test(ManageShippingZones::class)->call('updateTableColumnState', 'fee', (string) $zone->id, '-5');
+    expect($zone->fresh()->fee)->toBe(25_000);
+});
+
+it('quien no gestiona envíos no edita zonas desde la tabla', function () {
+    actingAsRole('logistics');
+    $zone = ShippingZone::factory()->create(['fee' => 12_000]);
+    auth()->user()->roles()->detach();
+    auth()->user()->givePermissionTo('orders.view');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    rescue(fn () => Livewire::test(ManageShippingZones::class)->call('updateTableColumnState', 'fee', (string) $zone->id, '1'), report: false);
+    expect($zone->fresh()->fee)->toBe(12_000);
 });
 
 it('logística ofrece primero el paso siguiente y no deja despachar sin guía ni mensajero', function () {

@@ -10,6 +10,7 @@ use App\Enums\SupplierDispatchStatus;
 use App\Filament\Resources\SupplierDispatches\Pages\ListSupplierDispatches;
 use App\Filament\Resources\Suppliers\Pages\EditSupplier;
 use App\Livewire\Store\Cart;
+use App\Livewire\Store\TrackingStatus;
 use App\Livewire\Supplier\DispatchGuides;
 use App\Models\Order;
 use App\Models\ProductVariant;
@@ -17,6 +18,7 @@ use App\Models\ShippingZone;
 use App\Models\SupplierDispatch;
 use App\Notifications\SupplierDispatchCreated;
 use App\Notifications\SupplierDispatchMail;
+use App\Notifications\SupplierDispatchUpdated;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
@@ -293,4 +295,163 @@ it('en la ficha del proveedor las zonas salen de Zonas de envío y solo se escri
         ->assertHasNoFormErrors();
 
     expect($supplier->zoneFees()->pluck('fee', 'shipping_zone_id')->all())->toBe([$yumbo->id => 18_000]);
+});
+
+it('reporta novedad antes de despachar sin mover el pedido y avisa al equipo', function () {
+    $admin = actingAsRole('admin');
+    $order = codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $service = app(SupplierDispatches::class);
+    auth()->logout();
+
+    Livewire::test(DispatchGuides::class, ['token' => $dispatch->supplier->dispatch_token])
+        ->assertSee('Reportar novedad')
+        ->set("notes.{$dispatch->id}", 'Cliente no contesta, zona de riesgo: cuadrar punto seguro')
+        ->call('move', $dispatch->id, 'incident')
+        ->assertSee('«Novedad»', false);
+
+    $dispatch->refresh();
+    expect($dispatch->status)->toBe(SupplierDispatchStatus::Incident)
+        ->and($order->fresh()->logistics_status)->toBe(LogisticsStatus::PendingDispatch)
+        ->and($dispatch->nextStates())->toBe([SupplierDispatchStatus::Accepted, SupplierDispatchStatus::Dispatched, SupplierDispatchStatus::Rejected, SupplierDispatchStatus::Cancelled]);
+    Notification::assertSentTo($admin, SupplierDispatchUpdated::class);
+    expect(fn () => $service->transition($dispatch, SupplierDispatchStatus::Returned, null, 'x'))->toThrow(OrderRuleException::class);
+
+    $service->transition($dispatch, SupplierDispatchStatus::Accepted, null);
+    $service->transition($dispatch, SupplierDispatchStatus::Dispatched, null);
+
+    expect($order->fresh()->status)->not->toBe(OrderStatus::Pending)
+        ->and($order->fresh()->logistics_status)->toBe(LogisticsStatus::Dispatched);
+});
+
+it('una novedad con el paquete en la calle sí mueve el pedido y permite devolver', function () {
+    actingAsRole('admin');
+    $order = codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $service = app(SupplierDispatches::class);
+
+    $service->transition($dispatch, SupplierDispatchStatus::Dispatched, null);
+    $service->transition($dispatch, SupplierDispatchStatus::Incident, null, 'No estaba en casa');
+
+    expect($order->fresh()->logistics_status)->toBe(LogisticsStatus::Incident)
+        ->and($dispatch->fresh()->nextStates())->toBe([SupplierDispatchStatus::Dispatched, SupplierDispatchStatus::Delivered, SupplierDispatchStatus::Returned]);
+});
+
+it('el proveedor deja solo una nota sin cambiar el estado', function () {
+    actingAsRole('admin');
+    codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    auth()->logout();
+
+    Livewire::test(DispatchGuides::class, ['token' => $dispatch->supplier->dispatch_token])
+        ->call('annotate', $dispatch->id)
+        ->assertSee('Escribe la nota')
+        ->set("notes.{$dispatch->id}", 'Recibe la hermana, después de las 3 pm')
+        ->call('annotate', $dispatch->id)
+        ->assertSee('nota guardada');
+
+    $dispatch->refresh();
+    expect($dispatch->status)->toBe(SupplierDispatchStatus::Pending)
+        ->and($dispatch->last_note)->toBe('Recibe la hermana, después de las 3 pm')
+        ->and(collect($dispatch->history)->last())->toMatchArray(['from' => 'pending', 'to' => 'pending', 'by' => 'Proveedor', 'via' => 'enlace']);
+});
+
+it('imprime la guía sin costos desde el enlace del proveedor y desde el panel', function () {
+    actingAsRole('admin');
+    codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+
+    $this->get(route('dispatches.print', $dispatch->id))->assertOk()
+        ->assertSee($dispatch->code)->assertSee('VALOR A COBRAR')->assertSee('BSB-544')
+        ->assertDontSee('Para IComez')->assertDontSee('Tu costo');
+
+    $token = $dispatch->supplier->dispatch_token;
+    auth()->logout();
+    $this->get(route('supplier.dispatches.print', [$token, $dispatch->id]))->assertOk()->assertSee('Laura Gómez');
+    $this->get(route('supplier.dispatches.print', [str_repeat('z', 64), $dispatch->id]))->assertNotFound();
+
+    $other = SupplierDispatch::factory()->create(['organization_id' => $dispatch->organization_id]);
+    $this->get(route('supplier.dispatches.print', [$token, $other->id]))->assertNotFound();
+});
+
+it('el proveedor reporta que ya transfirió y IComez confirma con esa observación', function () {
+    $admin = actingAsRole('admin');
+    $order = codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $service = app(SupplierDispatches::class);
+    foreach ([SupplierDispatchStatus::Accepted, SupplierDispatchStatus::Dispatched, SupplierDispatchStatus::Delivered] as $status) {
+        $service->transition($dispatch, $status, null);
+    }
+    auth()->logout();
+
+    Livewire::test(DispatchGuides::class, ['token' => $dispatch->supplier->dispatch_token])
+        ->set('tab', 'to_pay')
+        ->assertSee('Ya transferí a IComez')
+        ->set('selected', [(string) $dispatch->id])
+        ->call('reportPayment')
+        ->assertSee('observación')
+        ->set('paymentNote', 'Nequi ref 778899 del 14/12')
+        ->call('reportPayment')
+        ->assertSet('tab', 'paid')
+        ->assertSee('pago reportado, IComez confirmando');
+
+    $dispatch->refresh();
+    expect($dispatch->payment_reported_at)->not->toBeNull()
+        ->and($dispatch->settled_at)->toBeNull()
+        ->and($dispatch->payment->status)->toBe(PaymentRecordStatus::PendingReview);
+    Notification::assertSentTo($admin, SupplierDispatchUpdated::class);
+
+    $service->settle([$dispatch], $admin);
+    expect($dispatch->fresh()->settlement_reference)->toBe('Nequi ref 778899 del 14/12')
+        ->and($order->fresh()->status)->toBe(OrderStatus::Completed);
+});
+
+it('cada persona del proveedor entra con su enlace y ve solo lo suyo', function () {
+    actingAsRole('admin');
+    codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $supplier = $dispatch->supplier;
+    $courier = $supplier->contacts()->create(['name' => 'Juan', 'dispatch_role' => 'courier']);
+    $payer = $supplier->contacts()->create(['name' => 'Marta', 'dispatch_role' => 'payments']);
+    auth()->logout();
+
+    expect($courier->dispatch_token)->toHaveLength(64)->and($payer->dispatch_token)->not->toBe($courier->dispatch_token);
+
+    Livewire::test(DispatchGuides::class, ['token' => $courier->dispatch_token])
+        ->assertSee($dispatch->code)->assertSee('Valor a cobrar')
+        ->assertDontSee('Tu costo')->assertDontSee('Para IComez')->assertDontSee('Entregadas por pagar')
+        ->assertDontSee('Aceptar (tengo existencia)')
+        ->call('move', $dispatch->id, 'accepted')
+        ->assertSee('no está disponible')
+        ->call('move', $dispatch->id, 'dispatched');
+
+    expect($dispatch->fresh()->status)->toBe(SupplierDispatchStatus::Dispatched)
+        ->and(collect($dispatch->fresh()->history)->last()['by'])->toBe('Juan (mensajero)');
+
+    Livewire::test(DispatchGuides::class, ['token' => $payer->dispatch_token])
+        ->assertSet('tab', 'to_pay')
+        ->assertDontSee('Por despachar')
+        ->call('move', $dispatch->id, 'delivered');
+    expect($dispatch->fresh()->status)->toBe(SupplierDispatchStatus::Dispatched);
+
+    $courier->update(['dispatch_role' => null]);
+    expect($courier->fresh()->dispatch_token)->toBeNull();
+});
+
+it('el cliente ve en su seguimiento el avance de lo que despacha el aliado', function () {
+    actingAsRole('admin');
+    $own = sellableVariant(price: 730_000);
+    $variant = selfDispatchingVariant();
+    $order = placeOrder([$variant->id => 1, $own->id => 1], ShippingZone::factory()->create(['allows_cash_on_delivery' => true]), PaymentMethod::CashOnDelivery);
+    $dispatch = SupplierDispatch::query()->sole();
+    app(SupplierDispatches::class)->transition($dispatch, SupplierDispatchStatus::Accepted, null);
+    app(SupplierDispatches::class)->transition($dispatch, SupplierDispatchStatus::Dispatched, null);
+    app(SupplierDispatches::class)->transition($dispatch, SupplierDispatchStatus::Delivered, null);
+
+    Livewire::test(TrackingStatus::class, ['token' => $order->tracking_token])
+        ->assertSee('Tu pedido llega en partes')
+        ->assertSee('Entregado')
+        ->assertSee($variant->product->name)
+        ->assertSee('El resto de tu pedido sigue el avance de arriba')
+        ->assertDontSee('Viral Tech');
 });

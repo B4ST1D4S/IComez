@@ -4,6 +4,7 @@ namespace App\Livewire\Supplier;
 
 use App\Domain\Orders\OrderRuleException;
 use App\Domain\Orders\SupplierDispatches;
+use App\Enums\DispatchAccessRole;
 use App\Enums\SupplierDispatchStatus;
 use App\Models\Supplier;
 use App\Models\SupplierDispatch;
@@ -55,18 +56,59 @@ class DispatchGuides extends Component
 
     public ?string $problem = null;
 
+    /**
+     * Guías entregadas que el proveedor marca como ya transferidas.
+     *
+     * @var list<int|string>
+     */
+    public array $selected = [];
+
+    /** Observación del pago: medio, referencia, fecha. */
+    public string $paymentNote = '';
+
     public function mount(?string $token = null): void
     {
         $this->token = $token;
         $this->supplier();
 
-        if (! array_key_exists($this->tab, self::TABS)) {
-            $this->tab = 'open';
+        if (! in_array($this->tab, $this->access()->tabs(), true)) {
+            $this->tab = $this->access()->tabs()[0];
         }
+    }
+
+    /** Qué puede hacer quien entra (D-41): encargado, pagos o mensajero. Con usuario = encargado. */
+    public function access(): DispatchAccessRole
+    {
+        return $this->resolved()['role'] ?? DispatchAccessRole::Manager;
+    }
+
+    /** @var array{supplier: Supplier, role: DispatchAccessRole, actor: ?string}|false|null */
+    private array|false|null $resolvedToken = null;
+
+    /** @return array{supplier: Supplier, role: DispatchAccessRole, actor: ?string}|null */
+    private function resolved(): ?array
+    {
+        if ($this->token === null) {
+            return null;
+        }
+
+        $this->resolvedToken ??= SupplierDispatches::resolveToken($this->token) ?? false;
+
+        return $this->resolvedToken ?: null;
+    }
+
+    /** Servicio con el nombre de quien actúa desde su enlace personal, para el historial. */
+    private function service(SupplierDispatches $dispatches): SupplierDispatches
+    {
+        return $dispatches->actingAs($this->resolved()['actor'] ?? null);
     }
 
     public function updatedTab(): void
     {
+        if (! in_array($this->tab, $this->access()->tabs(), true)) {
+            $this->tab = $this->access()->tabs()[0];
+        }
+
         $this->resetPage();
     }
 
@@ -77,14 +119,14 @@ class DispatchGuides extends Component
         $state = SupplierDispatchStatus::tryFrom($target);
         $dispatch = SupplierDispatch::query()->where('supplier_id', $supplier->id)->find($dispatchId);
 
-        if ($state === null || $dispatch === null || in_array($state, [SupplierDispatchStatus::Pending, SupplierDispatchStatus::Cancelled], true)) {
+        if ($state === null || $dispatch === null || in_array($state, [SupplierDispatchStatus::Pending, SupplierDispatchStatus::Cancelled], true) || ! $this->access()->canMoveTo($state)) {
             $this->problem = 'Esa guía no está disponible.';
 
             return;
         }
 
         try {
-            $dispatches->transition($dispatch, $state, $this->portalUser(), $this->notes[$dispatchId] ?? null, $this->token !== null ? 'enlace' : 'portal');
+            $this->service($dispatches)->transition($dispatch, $state, $this->portalUser(), $this->notes[$dispatchId] ?? null, $this->token !== null ? 'enlace' : 'portal');
         } catch (OrderRuleException $exception) {
             $this->problem = $exception->getMessage();
 
@@ -95,13 +137,70 @@ class DispatchGuides extends Component
         $this->status = "Guía {$dispatch->code}: «{$state->getLabel()}». IComez ya lo ve.";
     }
 
+    /** Deja una nota sin cambiar el estado (quién recibe, punto seguro, hora acordada…). */
+    public function annotate(int $dispatchId, SupplierDispatches $dispatches): void
+    {
+        $this->status = $this->problem = null;
+        $dispatch = SupplierDispatch::query()->where('supplier_id', $this->supplier()->id)->find($dispatchId);
+
+        if ($dispatch === null || ! $this->access()->canAnnotate()) {
+            $this->problem = 'Esa guía no está disponible.';
+
+            return;
+        }
+
+        try {
+            $this->service($dispatches)->addNote($dispatch, $this->portalUser(), $this->notes[$dispatchId] ?? null, $this->token !== null ? 'enlace' : 'portal');
+        } catch (OrderRuleException $exception) {
+            $this->problem = $exception->getMessage();
+
+            return;
+        }
+
+        unset($this->notes[$dispatchId]);
+        $this->status = "Guía {$dispatch->code}: nota guardada. IComez ya la ve.";
+    }
+
+    /** «Ya transferí a IComez»: avisa el pago de las guías marcadas (IComez lo confirma). */
+    public function reportPayment(SupplierDispatches $dispatches): void
+    {
+        $this->status = $this->problem = null;
+        $supplier = $this->supplier();
+        $guides = SupplierDispatch::query()->where('supplier_id', $supplier->id)->whereIn('id', array_map('intval', $this->selected))->get();
+
+        if (! $this->access()->canReportPayment()) {
+            $this->problem = 'Tu enlace no registra pagos.';
+
+            return;
+        }
+
+        if ($guides->isEmpty()) {
+            $this->problem = 'Marca las guías que ya transferiste.';
+
+            return;
+        }
+
+        try {
+            $count = $this->service($dispatches)->reportPayment($guides, $supplier, $this->portalUser(), $this->paymentNote, $this->token !== null ? 'enlace' : 'portal');
+        } catch (OrderRuleException $exception) {
+            $this->problem = $exception->getMessage();
+
+            return;
+        }
+
+        $this->selected = [];
+        $this->paymentNote = '';
+        $this->status = $count === 1 ? 'Pago reportado de 1 guía. IComez lo confirmará.' : "Pago reportado de {$count} guías. IComez lo confirmará.";
+        $this->tab = 'paid';
+    }
+
     public function render(): View
     {
         $supplier = $this->supplier();
         $base = fn (): Builder => SupplierDispatch::query()->where('supplier_id', $supplier->id);
 
-        $counts = collect(self::TABS)->map(fn (array $tab, string $key) => $this->scope($base(), $key)->count());
-        $awaiting = $base()->where('status', SupplierDispatchStatus::Delivered->value)->whereNull('settled_at')->get();
+        $counts = collect(self::TABS)->only($this->access()->tabs())->map(fn (array $tab, string $key) => $this->scope($base(), $key)->count());
+        $awaiting = $base()->where('status', SupplierDispatchStatus::Delivered->value)->whereNull('settled_at')->whereNull('payment_reported_at')->get();
 
         return view('livewire.supplier.dispatch-guides', [
             'supplier' => $supplier,
@@ -110,6 +209,7 @@ class DispatchGuides extends Component
             'owed' => $awaiting->sum(fn (SupplierDispatch $dispatch) => $dispatch->amountForIcomez()),
             'collected' => (int) $awaiting->sum('amount_to_collect'),
             'signedIn' => $this->portalUser() !== null,
+            'access' => $this->access(),
         ]);
     }
 
@@ -122,8 +222,9 @@ class DispatchGuides extends Component
         $query->whereIn('status', self::TABS[$tab]['statuses']);
 
         return match ($tab) {
-            'to_pay' => $query->whereNull('settled_at'),
-            'paid' => $query->whereNotNull('settled_at'),
+            'to_pay' => $query->whereNull('settled_at')->whereNull('payment_reported_at'),
+            // Reportadas por el proveedor (IComez confirmando) y ya confirmadas.
+            'paid' => $query->where(fn (Builder $paid) => $paid->whereNotNull('settled_at')->orWhereNotNull('payment_reported_at')),
             default => $query,
         };
     }
@@ -132,10 +233,9 @@ class DispatchGuides extends Component
     private function supplier(): Supplier
     {
         if ($this->token !== null) {
-            abort_if(strlen($this->token) !== 64, 404);
-
-            /** @var Supplier $supplier */
-            $supplier = Supplier::withoutGlobalScopes()->with('organization')->where('dispatch_token', $this->token)->firstOrFail();
+            $resolved = $this->resolved();
+            abort_if($resolved === null, 404);
+            $supplier = $resolved['supplier'];
             app(CurrentOrganization::class)->set($supplier->organization);
 
             return $supplier;

@@ -115,11 +115,16 @@ class SupplierDispatchResource extends Resource
                 TextColumn::make('settled_at')->label('Pagado por el proveedor')->placeholder('—')
                     ->state(fn (SupplierDispatch $record) => match (true) {
                         $record->settled_at !== null => 'Pagado el '.$record->settled_at->timezone('America/Bogota')->format('d/m/Y'),
+                        $record->payment_reported_at !== null => 'Reportó pago · confirmar',
                         $record->awaitsSettlement() => 'Debe '.Fields::cop($record->amountForIcomez()),
                         default => null,
                     })
-                    ->badge()->color(fn (SupplierDispatch $record) => $record->settled_at !== null ? 'success' : 'warning')
-                    ->description(fn (SupplierDispatch $record) => $record->settlement_reference),
+                    ->badge()->color(fn (SupplierDispatch $record) => match (true) {
+                        $record->settled_at !== null => 'success',
+                        $record->payment_reported_at !== null => 'info',
+                        default => 'warning',
+                    })
+                    ->description(fn (SupplierDispatch $record) => $record->settlement_reference ?? $record->payment_report_note),
             ])
             ->filters([
                 SelectFilter::make('supplier_id')->label('Proveedor')->searchable()
@@ -131,12 +136,12 @@ class SupplierDispatchResource extends Resource
                     ->url(fn (SupplierDispatch $record) => app(SupplierDispatches::class)->whatsappLink($record), shouldOpenInNewTab: true)
                     ->visible(fn (SupplierDispatch $record) => $record->status->isOpen() && SupplierDispatches::supplierPhone($record->supplier) !== null),
                 Action::make('move')->label('Cambiar estado')->icon(Heroicon::OutlinedArrowPath)->color('gray')
-                    ->visible(fn (SupplierDispatch $record) => $record->status->transitions() !== [] && (auth()->user()?->can('orders.logistics') ?? false))
+                    ->visible(fn (SupplierDispatch $record) => $record->nextStates() !== [] && (auth()->user()?->can('orders.logistics') ?? false))
                     ->schema(fn (SupplierDispatch $record) => [
                         Select::make('status')->label('Nuevo estado')->required()->native(false)
-                            ->options(collect($record->status->transitions())->mapWithKeys(fn (SupplierDispatchStatus $state) => [$state->value => $state->getLabel()])->all()),
+                            ->options(collect($record->nextStates())->mapWithKeys(fn (SupplierDispatchStatus $state) => [$state->value => $state->getLabel()])->all()),
                         Textarea::make('note')->label('Nota')->rows(2)->maxLength(490)
-                            ->helperText('Obligatoria para novedad, devolución, sin existencia o cancelar.'),
+                            ->helperText('Obligatoria para novedad, devolución, sin existencia o cancelar. Novedad antes de salir: no contesta, dirección por confirmar, zona de riesgo…'),
                     ])
                     ->action(function (SupplierDispatch $record, array $data): void {
                         try {
@@ -171,6 +176,8 @@ class SupplierDispatchResource extends Resource
 
                         Notification::make()->success()->title("Guía {$record->code}: domicilio ".Fields::cop($record->delivery_fee))->send();
                     }),
+                Action::make('print')->label('Imprimir')->icon(Heroicon::OutlinedPrinter)->color('gray')
+                    ->url(fn (SupplierDispatch $record) => route('dispatches.print', $record), shouldOpenInNewTab: true),
                 Action::make('history')->label('Historial')->icon(Heroicon::OutlinedClock)->color('gray')
                     ->modalHeading(fn (SupplierDispatch $record) => "Guía {$record->code}")
                     ->modalContent(fn (SupplierDispatch $record) => view('filament.supplier-dispatch-detail', ['dispatch' => $record, 'canSeeCosts' => auth()->user()?->can('offers.view_costs') ?? false]))
@@ -180,7 +187,8 @@ class SupplierDispatchResource extends Resource
                 BulkAction::make('settle')->label('Pagadas por el proveedor')->icon(Heroicon::OutlinedCheckBadge)->color('success')
                     ->visible(fn () => auth()->user()?->can('payments.approve') ?? false)
                     ->modalDescription('El proveedor te transfirió lo recaudado de las guías entregadas. Se aprueba el pago de cada pedido y se completa solo.')
-                    ->schema([TextInput::make('reference')->label('Referencia de la transferencia o Nequi')->maxLength(120)])
+                    ->schema([TextInput::make('reference')->label('Referencia de la transferencia o Nequi')->maxLength(120)
+                        ->helperText('Vacía = se usa la observación que dejó el proveedor al reportar el pago.')])
                     ->action(function (Collection $records, array $data): void {
                         try {
                             $settled = app(SupplierDispatches::class)->settle($records->whereInstanceOf(SupplierDispatch::class), self::user(), $data['reference'] ?? null);

@@ -5,12 +5,14 @@ namespace App\Filament\Resources\Suppliers\Schemas;
 use App\Domain\Codes\SupplierShortCode;
 use App\Domain\Orders\SupplierConfirmations;
 use App\Enums\DeliveryMode;
+use App\Enums\DispatchAccessRole;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentTerms;
 use App\Enums\SupplierStatus;
 use App\Filament\Support\Fields;
 use App\Models\ShippingZone;
 use App\Models\Supplier;
+use App\Models\SupplierContact;
 use App\Models\SupplierZoneFee;
 use App\Support\CurrentOrganization;
 use Filament\Forms\Components\CheckboxList;
@@ -158,7 +160,7 @@ class SupplierForm
                             ->columns(1),
                         Fields::money('dispatch_fee', 'Domicilio general')
                             ->helperText('Para las zonas que no tengan tarifa abajo. Se descuenta de lo que cobra antes de transferirle a IComez.'),
-                        TextEntry::make('dispatch_link')->label('Enlace de su mini módulo de guías')
+                        TextEntry::make('dispatch_link')->label('Enlace general (encargado)')
                             ->state(fn (?Supplier $record) => $record?->dispatch_token ? route('supplier.dispatches', $record->dispatch_token) : 'Se crea con su primera guía.')
                             ->copyable(fn (?Supplier $record) => filled($record?->dispatch_token))
                             ->helperText('Sin usuario ni contraseña. Si tiene usuario de proveedor, también las ve en su portal.'),
@@ -185,6 +187,14 @@ class SupplierForm
                                 TextInput::make('phone')->label('Teléfono')->tel()->maxLength(20),
                                 TextInput::make('whatsapp')->label('WhatsApp')->tel()->maxLength(20)->placeholder('3001234567'),
                                 Toggle::make('is_primary')->label('Contacto principal')->inline(false),
+                                // Acceso personal al mini módulo de guías (D-41): cada uno ve solo lo suyo.
+                                Select::make('dispatch_role')->label('Acceso a guías')->placeholder('Sin acceso')
+                                    ->options(DispatchAccessRole::class)->native(false)
+                                    ->helperText('Encargado: todo · Pagos: lo cobrado y «Ya transferí» · Mensajero: sus entregas, sin costos.'),
+                                TextEntry::make('dispatch_link')->label('Su enlace de guías')->columnSpan(2)
+                                    ->state(fn (?SupplierContact $record) => $record?->dispatchLink() ?? 'Se crea al guardar con un acceso.')
+                                    ->copyable(fn (?SupplierContact $record) => $record?->dispatchLink() !== null)
+                                    ->helperText('Mándaselo una sola vez: todas sus guías llegan a este mismo enlace. Quitar el acceso lo desactiva.'),
                             ]),
                     ]),
             ]);

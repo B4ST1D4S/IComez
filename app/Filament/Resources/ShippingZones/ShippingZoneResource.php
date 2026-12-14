@@ -15,8 +15,8 @@ use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\TextInputColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
 use Illuminate\Validation\Rules\Unique;
@@ -61,16 +61,27 @@ class ShippingZoneResource extends Resource
 
     public static function table(Table $table): Table
     {
+        $cannotEdit = fn (ShippingZone $record): bool => ! (auth()->user()?->can('update', $record) ?? false);
+
         return $table
             ->reorderable('sort_order')
             ->defaultSort('sort_order')
             ->columns([
-                TextColumn::make('name')->label('Zona')->weight('medium')->searchable()
-                    ->description(fn (ShippingZone $record) => $record->delivery_estimate),
-                TextColumn::make('fee')->label('Envío')->alignEnd()->formatStateUsing(fn ($state) => Fields::cop($state)),
-                TextColumn::make('free_shipping_from')->label('Gratis desde')->alignEnd()->formatStateUsing(fn ($state) => Fields::cop($state))->placeholder('—'),
-                IconColumn::make('allows_cash_on_delivery')->label('Contra entrega')->boolean(),
-                ToggleColumn::make('is_active')->label('Activa'),
+                // Edición directa en la tabla, como una hoja de cálculo (D-40): se guarda al salir de la casilla.
+                TextColumn::make('name')->label('Zona')->weight('medium')->searchable(),
+                TextInputColumn::make('fee')->label('Envío al cliente ($)')->type('number')->inputMode('numeric')->step(1000)
+                    ->rules(['required', 'integer', 'min:0', 'max:10000000'])->disabled($cannotEdit)->width('10rem'),
+                TextInputColumn::make('free_shipping_from')->label('Gratis desde ($)')->type('number')->inputMode('numeric')->step(1000)
+                    ->placeholder('Nunca')->rules(['nullable', 'integer', 'min:0', 'max:1000000000'])->disabled($cannotEdit)->width('10rem')
+                    ->updateStateUsing(function (ShippingZone $record, mixed $state): ?int {
+                        $record->update(['free_shipping_from' => filled($state) ? (int) $state : null]);
+
+                        return $record->free_shipping_from;
+                    }),
+                TextInputColumn::make('delivery_estimate')->label('Tiempo de entrega')->placeholder('24 a 48 horas')
+                    ->rules(['nullable', 'string', 'max:255'])->disabled($cannotEdit),
+                ToggleColumn::make('allows_cash_on_delivery')->label('Contra entrega')->disabled($cannotEdit),
+                ToggleColumn::make('is_active')->label('Activa')->disabled($cannotEdit),
             ])
             ->recordActions([
                 EditAction::make(),

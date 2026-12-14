@@ -38,12 +38,15 @@ class ListSupplierDispatches extends ListRecords
         $count = fn (\Closure $scope) => SupplierDispatch::query()->where($scope)->count() ?: null;
         $toPay = fn (Builder $query) => $query->where('status', 'delivered')->whereNull('settled_at');
         $paid = fn (Builder $query) => $query->whereNotNull('settled_at');
+        // El proveedor dijo «Ya transferí»: falta confirmar con «Pagadas por el proveedor».
+        $reported = fn (Builder $query) => $query->where('status', 'delivered')->whereNull('settled_at')->whereNotNull('payment_reported_at');
 
         return [
             'open' => Tab::make('Por despachar')->modifyQueryUsing($in(['pending', 'accepted']))->badge($count($in(['pending', 'accepted'])))->badgeColor('warning'),
             'dispatched' => Tab::make('Despachadas')->modifyQueryUsing($in(['dispatched']))->badge($count($in(['dispatched']))),
             'incident' => Tab::make('Novedad')->modifyQueryUsing($in(['incident']))->badge($count($in(['incident'])))->badgeColor('danger'),
             'to_pay' => Tab::make('Entregadas por pagar')->icon(Heroicon::OutlinedBanknotes)->modifyQueryUsing($toPay)->badge($count($toPay))->badgeColor('warning'),
+            'reported' => Tab::make('Pago reportado')->icon(Heroicon::OutlinedInboxArrowDown)->modifyQueryUsing($reported)->badge($count($reported))->badgeColor('success'),
             'paid' => Tab::make('Pagadas')->modifyQueryUsing($paid),
             'returned' => Tab::make('Devueltas')->modifyQueryUsing($in(['returned', 'rejected', 'cancelled'])),
             'all' => Tab::make('Todas'),
