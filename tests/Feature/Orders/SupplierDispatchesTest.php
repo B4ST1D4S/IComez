@@ -455,3 +455,17 @@ it('el cliente ve en su seguimiento el avance de lo que despacha el aliado', fun
         ->assertSee('El resto de tu pedido sigue el avance de arriba')
         ->assertDontSee('Viral Tech');
 });
+
+it('marcar «Despachada» directo desde pendiente confirma y despacha el pedido para el cliente', function () {
+    actingAsRole('admin');
+    $order = codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    auth()->logout();
+
+    Livewire::test(DispatchGuides::class, ['token' => $dispatch->supplier->dispatch_token])
+        ->call('move', $dispatch->id, 'dispatched');
+
+    $order->refresh();
+    dump(collect($dispatch->fresh()->history)->pluck('note')->all(), $order->status->value, $order->logistics_status->value);
+    expect($order->logistics_status)->toBe(LogisticsStatus::Dispatched);
+});
