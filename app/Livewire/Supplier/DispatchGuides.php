@@ -6,6 +6,7 @@ use App\Domain\Orders\OrderRuleException;
 use App\Domain\Orders\SupplierDispatches;
 use App\Enums\DispatchAccessRole;
 use App\Enums\SupplierDispatchStatus;
+use App\Livewire\Concerns\LoadsMoreOnScroll;
 use App\Models\Supplier;
 use App\Models\SupplierDispatch;
 use App\Models\User;
@@ -29,7 +30,7 @@ use Livewire\WithPagination;
 #[Title('Mis guías')]
 class DispatchGuides extends Component
 {
-    use WithPagination;
+    use LoadsMoreOnScroll, WithPagination;
 
     public const PER_PAGE = 20;
 
@@ -110,6 +111,8 @@ class DispatchGuides extends Component
         }
 
         $this->resetPage();
+
+        $this->resetLoadedChunks();
     }
 
     public function move(int $dispatchId, string $target, SupplierDispatches $dispatches): void
@@ -204,7 +207,7 @@ class DispatchGuides extends Component
 
         return view('livewire.supplier.dispatch-guides', [
             'supplier' => $supplier,
-            'guides' => $this->scope($base(), $this->tab)->with('order:id,code,delivery_lat,delivery_lng')->latest('id')->paginate(self::PER_PAGE),
+            'guides' => $this->scope($base(), $this->tab)->with('order:id,code,delivery_lat,delivery_lng')->latest('id')->paginate($this->loadedPerPage(self::PER_PAGE)),
             'counts' => $counts,
             'owed' => $awaiting->sum(fn (SupplierDispatch $dispatch) => $dispatch->amountForIcomez()),
             'collected' => (int) $awaiting->sum('amount_to_collect'),

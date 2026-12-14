@@ -102,7 +102,7 @@
                             <x-store.product-card :product="$product" wire:key="product-{{ $product->id }}"/>
                         @endforeach
                     </div>
-                    <div class="mt-10">{{ $products->links() }}</div>
+                    <x-load-more :paginator="$products" noun="productos"/>
                 @endif
             </div>
         </div>

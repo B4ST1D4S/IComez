@@ -53,11 +53,12 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
-        // Tablas del panel: hasta 1000 registros por página para revisar catálogos grandes, y
-        // filtros, búsqueda, orden, columnas y registros por página se recuerdan en la sesión
-        // (no se pierden al recargar ni al volver a la lista).
+        // Tablas del panel: 100 registros por defecto y hasta 1000 para catálogos grandes; al
+        // llegar al final, la lista continúa sola con la siguiente tanda (D-42, ver
+        // filament/table-continue). Filtros, búsqueda, orden y columnas se recuerdan en la sesión.
         Table::configureUsing(fn (Table $table) => $table
-            ->paginationPageOptions([10, 25, 50, 100, 200, 300, 500, 800, 1000])
+            ->paginationPageOptions([25, 50, 100, 200, 300, 500, 800, 1000])
+            ->defaultPaginationPageOption(100)
             ->persistInSession());
 
         Password::defaults(fn () => $this->app->isProduction()

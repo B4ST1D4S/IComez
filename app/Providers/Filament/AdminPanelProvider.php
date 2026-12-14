@@ -65,6 +65,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => view('filament.queue-warning'))
             // Barra lateral contraída que se despliega al pasar el cursor (solo escritorio).
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.sidebar-peek'))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.table-continue'))
             ->maxContentWidth(Width::Full)
             ->sidebarCollapsibleOnDesktop()
             ->spa()

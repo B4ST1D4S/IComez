@@ -169,5 +169,5 @@
         @endforelse
     </div>
 
-    <div class="mt-4">{{ $guides->links() }}</div>
+    <x-load-more :paginator="$guides" noun="guías"/>
 </div>

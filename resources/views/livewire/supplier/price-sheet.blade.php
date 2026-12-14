@@ -119,7 +119,7 @@
             </div>
 
             <div class="sticky bottom-0 mt-4 flex flex-wrap items-center justify-between gap-3 bg-ink-50/90 py-3 backdrop-blur">
-                <div class="text-sm">{{ $offers?->links() }}</div>
+                <div class="text-sm"><x-load-more :paginator="$offers" noun="productos"/></div>
                 <button type="submit" class="btn-primary h-12 px-8 text-base" wire:loading.attr="disabled" wire:target="save">
                     <span wire:loading.remove wire:target="save">Guardar</span>
                     <span wire:loading wire:target="save">Guardando…</span>

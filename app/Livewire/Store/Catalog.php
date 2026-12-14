@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Store;
 
+use App\Livewire\Concerns\LoadsMoreOnScroll;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
@@ -25,7 +26,7 @@ use Livewire\WithPagination;
 #[Layout('layouts::store')]
 class Catalog extends Component
 {
-    use WithPagination;
+    use LoadsMoreOnScroll, WithPagination;
 
     public const SORTS = [
         'relevancia' => 'Destacados',
@@ -80,6 +81,7 @@ class Catalog extends Component
     {
         if (in_array($property, ['search', 'brand', 'sort', 'minPrice', 'maxPrice', 'onlyAvailable'], true)) {
             $this->resetPage();
+            $this->resetLoadedChunks();
         }
     }
 
@@ -88,6 +90,7 @@ class Catalog extends Component
         $this->reset(['search', 'brand', 'minPrice', 'maxPrice', 'onlyAvailable']);
         $this->sort = 'relevancia';
         $this->resetPage();
+        $this->resetLoadedChunks();
     }
 
     #[Computed]
@@ -155,7 +158,7 @@ class Catalog extends Component
             default => $query->orderByDesc('is_featured')->latest('published_at'),
         };
 
-        return $query->orderBy('id')->paginate(24);
+        return $query->orderBy('id')->paginate($this->loadedPerPage(24));
     }
 
     public function render(): View

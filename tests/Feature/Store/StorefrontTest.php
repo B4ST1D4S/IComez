@@ -110,3 +110,21 @@ it('el carrito limita la cantidad por línea y descarta productos que dejaron de
     expect($cart->lines())->toBe([])
         ->and($cart->items())->toBe([]);
 });
+
+it('el catálogo continúa solo con los siguientes productos al llegar al final', function () {
+    foreach (range(1, 26) as $number) {
+        sellableVariant(productAttributes: ['name' => "Producto continuo {$number}"]);
+    }
+
+    $catalog = Livewire::test(Catalog::class)
+        ->assertSee('Continuar con los siguientes productos')
+        ->assertSee('Viendo 24 de 26');
+
+    $catalog->call('loadMore')
+        ->assertDontSee('Continuar con los siguientes productos')
+        ->assertSet('loadedChunks', 2);
+
+    expect($catalog->instance()->products()->count())->toBe(26);
+
+    $catalog->set('search', 'continuo')->assertSet('loadedChunks', 1);
+});

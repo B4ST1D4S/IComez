@@ -3,6 +3,7 @@
 namespace App\Livewire\Supplier;
 
 use App\Domain\CatalogSync\SupplierPrices;
+use App\Livewire\Concerns\LoadsMoreOnScroll;
 use App\Models\Supplier;
 use App\Models\SupplierPriceLink;
 use App\Models\User;
@@ -28,8 +29,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 #[Title('Mis precios')]
 class PriceSheet extends Component
 {
+    use LoadsMoreOnScroll, WithPagination;
     use WithFileUploads;
-    use WithPagination;
 
     public const PER_PAGE = 30;
 
@@ -66,11 +67,13 @@ class PriceSheet extends Component
     public function updatedOnlyPending(): void
     {
         $this->resetPage();
+        $this->resetLoadedChunks();
     }
 
     public function updatedSearch(): void
     {
         $this->resetPage();
+        $this->resetLoadedChunks();
     }
 
     public function save(SupplierPrices $prices): void
@@ -130,7 +133,7 @@ class PriceSheet extends Component
         $expired = $link?->isExpired() ?? false;
 
         $priorities = $link?->priorities() ?? [];
-        $offers = $expired ? null : $prices->query($supplier, $this->onlyPending, $this->search, $link?->offer_ids, $priorities)->paginate(self::PER_PAGE);
+        $offers = $expired ? null : $prices->query($supplier, $this->onlyPending, $this->search, $link?->offer_ids, $priorities)->paginate($this->loadedPerPage(self::PER_PAGE));
 
         foreach ($offers?->items() ?? [] as $offer) {
             $this->rows[$offer->id] ??= [
