@@ -12,9 +12,10 @@
     ];
     $money = array_filter([
         ['Cobra al cliente', $dispatch->amount_to_collect],
-        ['Envío incluido', $dispatch->shipping_charged],
+        ['Envío que pagó el cliente', $dispatch->shipping_charged],
         $canSeeCosts ? ['Costo de los productos', $dispatch->products_cost] : null,
-        ['Domicilio del proveedor', $dispatch->delivery_fee],
+        ['Domicilio del proveedor ('.mb_strtolower($dispatch->deliveryFeeSourceLabel()).')', $dispatch->delivery_fee],
+        ['Diferencia del envío (cliente − proveedor)', $dispatch->shippingDifference()],
         $canSeeCosts ? ['Ganancia (le transfiere a IComez)', $dispatch->profit()] : null,
     ]);
 @endphp
@@ -38,7 +39,7 @@
 
     <table style="width: 100%; border-top: 1px solid color-mix(in oklab, var(--gray-500) 20%, transparent);">
         @foreach ($money as [$label, $value])
-            <tr><td style="padding: 0.35rem 0;">{{ $label }}</td><td style="text-align: end; font-variant-numeric: tabular-nums; font-weight: 600;">{{ $cop((int) $value) }}</td></tr>
+            <tr><td style="padding: 0.35rem 0;">{{ $label }}</td><td style="text-align: end; font-variant-numeric: tabular-nums; font-weight: 600; {{ (int) $value < 0 ? 'color: var(--danger-600);' : '' }}">{{ $cop((int) $value) }}</td></tr>
         @endforeach
         <tr><td style="padding: 0.35rem 0;">Pago del proveedor</td><td style="text-align: end; font-weight: 600;">{{ $dispatch->settled_at ? 'Pagado el '.$dispatch->settled_at->timezone('America/Bogota')->format('d/m/Y').($dispatch->settlement_reference ? ' · '.$dispatch->settlement_reference : '') : ($dispatch->awaitsSettlement() ? 'Pendiente' : '—') }}</td></tr>
     </table>

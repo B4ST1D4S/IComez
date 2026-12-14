@@ -104,7 +104,9 @@ class SupplierDispatchResource extends Resource
                 TextColumn::make('products_cost')->label('Costo')->alignEnd()->visible($costs)
                     ->formatStateUsing(fn ($state) => Fields::cop((int) $state)),
                 TextColumn::make('delivery_fee')->label('Domicilio')->alignEnd()
-                    ->formatStateUsing(fn ($state) => Fields::cop((int) $state)),
+                    ->formatStateUsing(fn ($state) => Fields::cop((int) $state))
+                    ->description(fn (SupplierDispatch $record) => $record->deliveryFeeSourceLabel())
+                    ->tooltip(fn (SupplierDispatch $record) => 'Envío del cliente '.Fields::cop($record->shipping_charged).' − domicilio '.Fields::cop($record->delivery_fee).' = '.Fields::cop($record->shippingDifference())),
                 TextColumn::make('profit')->label('Ganancia')->alignEnd()->visible($costs)->weight(FontWeight::Bold)
                     ->state(fn (SupplierDispatch $record) => $record->profit())
                     ->formatStateUsing(fn ($state) => Fields::cop((int) $state))
@@ -146,6 +148,28 @@ class SupplierDispatchResource extends Resource
                         }
 
                         Notification::make()->success()->title("Guía {$record->code}: {$record->status->getLabel()}")->send();
+                    }),
+                Action::make('fee')->label('Corregir domicilio')->icon(Heroicon::OutlinedPencilSquare)->color('gray')
+                    ->visible(fn (SupplierDispatch $record) => $record->settled_at === null
+                        && ! in_array($record->status, [SupplierDispatchStatus::Cancelled, SupplierDispatchStatus::Returned], true)
+                        && (auth()->user()?->can('orders.logistics') ?? false))
+                    ->modalDescription(fn (SupplierDispatch $record) => 'Hoy: '.Fields::cop($record->delivery_fee).' ('.mb_strtolower($record->deliveryFeeSourceLabel()).'). Solo cambia esta guía; la tarifa del proveedor sigue igual.')
+                    ->fillForm(fn (SupplierDispatch $record) => ['fee' => $record->delivery_fee])
+                    ->schema([
+                        Fields::money('fee', 'Domicilio de esta guía')->required(),
+                        Textarea::make('note')->label('Motivo')->required()->rows(2)->maxLength(490)
+                            ->placeholder('Ej.: barrio fuera de su zona, lo acordamos por WhatsApp.'),
+                    ])
+                    ->action(function (SupplierDispatch $record, array $data): void {
+                        try {
+                            app(SupplierDispatches::class)->changeDeliveryFee($record, (int) $data['fee'], self::user(), $data['note'] ?? null);
+                        } catch (OrderRuleException $exception) {
+                            Notification::make()->danger()->title($exception->getMessage())->send();
+
+                            return;
+                        }
+
+                        Notification::make()->success()->title("Guía {$record->code}: domicilio ".Fields::cop($record->delivery_fee))->send();
                     }),
                 Action::make('history')->label('Historial')->icon(Heroicon::OutlinedClock)->color('gray')
                     ->modalHeading(fn (SupplierDispatch $record) => "Guía {$record->code}")

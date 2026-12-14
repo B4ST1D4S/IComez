@@ -8,6 +8,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentRecordStatus;
 use App\Enums\SupplierDispatchStatus;
 use App\Filament\Resources\SupplierDispatches\Pages\ListSupplierDispatches;
+use App\Filament\Resources\Suppliers\Pages\EditSupplier;
 use App\Livewire\Store\Cart;
 use App\Livewire\Supplier\DispatchGuides;
 use App\Models\Order;
@@ -16,6 +17,7 @@ use App\Models\ShippingZone;
 use App\Models\SupplierDispatch;
 use App\Notifications\SupplierDispatchCreated;
 use App\Notifications\SupplierDispatchMail;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
@@ -207,4 +209,88 @@ it('el contra entrega exige el barrio en la compra', function () {
         ->set('acceptsPolicy', true)
         ->call('placeOrder')
         ->assertHasErrors(['neighborhood' => 'required']);
+});
+
+it('el domicilio de la guía sale de la tarifa del proveedor en la zona del cliente', function () {
+    actingAsRole('admin');
+    $variant = selfDispatchingVariant();
+    $supplier = $variant->preferredOffer->supplier;
+    $cali = ShippingZone::factory()->create(['name' => 'Cali', 'fee' => 12_000, 'allows_cash_on_delivery' => true]);
+    $jamundi = ShippingZone::factory()->create(['name' => 'Jamundí', 'fee' => 20_000, 'allows_cash_on_delivery' => true]);
+    $palmira = ShippingZone::factory()->create(['name' => 'Palmira', 'fee' => 25_000, 'allows_cash_on_delivery' => true]);
+    $supplier->zoneFees()->create(['shipping_zone_id' => $cali->id, 'fee' => 12_000]);
+    $supplier->zoneFees()->create(['shipping_zone_id' => $jamundi->id, 'fee' => 25_000]);
+
+    placeOrder([$variant->id => 1], $cali, PaymentMethod::CashOnDelivery);
+    placeOrder([$variant->id => 1], $jamundi, PaymentMethod::CashOnDelivery);
+    placeOrder([$variant->id => 1], $palmira, PaymentMethod::CashOnDelivery);
+    [$inCali, $inJamundi, $inPalmira] = SupplierDispatch::query()->orderBy('id')->get()->all();
+
+    expect([$inCali->delivery_fee, $inCali->delivery_fee_source, $inCali->shippingDifference()])->toBe([12_000, 'zone', 0])
+        ->and([$inJamundi->delivery_fee, $inJamundi->delivery_fee_source, $inJamundi->shippingDifference()])->toBe([25_000, 'zone', -5_000])
+        ->and([$inPalmira->delivery_fee, $inPalmira->delivery_fee_source])->toBe([7_000, 'general'])
+        ->and($inJamundi->profit())->toBe($inJamundi->amount_to_collect - $inJamundi->products_cost - 25_000);
+});
+
+it('una zona no puede tener dos tarifas del mismo proveedor', function () {
+    actingAsRole('admin');
+    $supplier = selfDispatchingVariant()->preferredOffer->supplier;
+    $zone = ShippingZone::factory()->create();
+    $supplier->zoneFees()->create(['shipping_zone_id' => $zone->id, 'fee' => 12_000]);
+
+    expect(fn () => $supplier->zoneFees()->create(['shipping_zone_id' => $zone->id, 'fee' => 15_000]))
+        ->toThrow(UniqueConstraintViolationException::class);
+});
+
+it('corregir el domicilio de una guía exige motivo, queda en el historial y no se pisa', function () {
+    $user = actingAsRole('admin');
+    $order = codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $service = app(SupplierDispatches::class);
+
+    expect(fn () => $service->changeDeliveryFee($dispatch, 30_000, $user, ''))->toThrow(OrderRuleException::class, 'nota')
+        ->and(fn () => $service->changeDeliveryFee($dispatch, -1, $user, 'x'))->toThrow(OrderRuleException::class);
+
+    $service->changeDeliveryFee($dispatch, 30_000, $user, 'Barrio fuera de su zona');
+    $service->createFor($order->fresh());
+    $dispatch->refresh();
+
+    expect($dispatch->delivery_fee)->toBe(30_000)
+        ->and($dispatch->delivery_fee_source)->toBe('manual')
+        ->and(collect($dispatch->history)->last()['note'])->toBe('Domicilio $7.000 → $30.000: Barrio fuera de su zona');
+
+    $salesUser = actingAsRole('customer_service');
+    expect(fn () => $service->changeDeliveryFee($dispatch, 5_000, $salesUser, 'x'))->toThrow(OrderRuleException::class, 'permiso');
+});
+
+it('no se cambia el domicilio de una guía ya pagada por el proveedor', function () {
+    $user = actingAsRole('admin');
+    codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $service = app(SupplierDispatches::class);
+
+    foreach ([SupplierDispatchStatus::Accepted, SupplierDispatchStatus::Dispatched, SupplierDispatchStatus::Delivered] as $status) {
+        $service->transition($dispatch, $status, null);
+    }
+    $service->settle([$dispatch->fresh()], $user);
+
+    expect(fn () => $service->changeDeliveryFee($dispatch->fresh(), 1_000, $user, 'Tarde'))->toThrow(OrderRuleException::class, 'liquidó');
+});
+
+it('en la ficha del proveedor las zonas salen de Zonas de envío y solo se escribe su tarifa', function () {
+    actingAsRole('admin');
+    $supplier = selfDispatchingVariant()->preferredOffer->supplier;
+    $yumbo = ShippingZone::factory()->create(['name' => 'Yumbo', 'fee' => 15_000, 'is_active' => true]);
+    $bonanza = ShippingZone::factory()->create(['name' => 'Bonanza', 'fee' => 22_000, 'is_active' => true]);
+    $supplier->zoneFees()->create(['shipping_zone_id' => $bonanza->id, 'fee' => 25_000]);
+
+    Livewire::test(EditSupplier::class, ['record' => $supplier->getRouteKey()])
+        ->assertFormFieldExists("zone_fee_{$yumbo->id}")
+        ->assertSchemaStateSet(["zone_fee_{$bonanza->id}" => 25_000])
+        ->assertSee('pierdes $3.000 por entrega', false)
+        ->fillForm(["zone_fee_{$yumbo->id}" => '18000', "zone_fee_{$bonanza->id}" => ''])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($supplier->zoneFees()->pluck('fee', 'shipping_zone_id')->all())->toBe([$yumbo->id => 18_000]);
 });

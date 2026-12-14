@@ -90,6 +90,10 @@ class SupplierDispatches
             ])->values()->all();
 
             $dispatch = SupplierDispatch::query()->firstOrNew(['order_id' => $order->id, 'supplier_id' => $supplierId]);
+            // Una corrección manual del domicilio no se pisa si la guía se vuelve a generar.
+            $fee = $dispatch->exists && $dispatch->delivery_fee_source === 'manual'
+                ? ['fee' => $dispatch->delivery_fee, 'source' => 'manual']
+                : $supplier->dispatchFeeFor($order->shipping_zone_id);
             $dispatch->fill([
                 'payment_method' => $order->payment_method,
                 'items' => $lines,
@@ -104,7 +108,8 @@ class SupplierDispatches
                 'amount_to_collect' => array_sum(array_column($lines, 'line_total')) + $shipping,
                 'shipping_charged' => $shipping,
                 'products_cost' => array_sum(array_map(fn (array $line) => $line['unit_cost'] * $line['quantity'], $lines)),
-                'delivery_fee' => (int) ($supplier->dispatch_fee ?? 0),
+                'delivery_fee' => $fee['fee'],
+                'delivery_fee_source' => $fee['source'],
             ]);
 
             if (! $dispatch->exists) {
@@ -208,6 +213,59 @@ class SupplierDispatches
         }
 
         return $settled;
+    }
+
+    /**
+     * Corrige el domicilio de una guía puntual (barrio lejano, tarifa especial). Exige nota,
+     * deja el valor anterior en el historial y no se permite si ya se liquidó con el proveedor.
+     */
+    public function changeDeliveryFee(SupplierDispatch $dispatch, int $fee, User $user, ?string $note): SupplierDispatch
+    {
+        $note = filled($note) ? Str::limit(trim((string) $note), 490, '') : null;
+
+        if (! $user->can('orders.logistics')) {
+            throw new OrderRuleException('No tienes permiso para corregir guías.');
+        }
+
+        if ($fee < 0 || $fee > 10_000_000) {
+            throw new OrderRuleException('El domicilio debe estar entre $0 y $10.000.000.');
+        }
+
+        if ($note === null) {
+            throw new OrderRuleException('Escribe por qué cambia el domicilio (la nota es obligatoria).');
+        }
+
+        return DB::transaction(function () use ($dispatch, $fee, $user, $note): SupplierDispatch {
+            /** @var SupplierDispatch $locked */
+            $locked = SupplierDispatch::query()->whereKey($dispatch->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->settled_at !== null) {
+                throw new OrderRuleException('Esta guía ya se liquidó con el proveedor: no se puede cambiar el domicilio.');
+            }
+
+            if (in_array($locked->status, [SupplierDispatchStatus::Cancelled, SupplierDispatchStatus::Returned], true)) {
+                throw new OrderRuleException("La guía está «{$locked->status->getLabel()}»: no se cambia el domicilio.");
+            }
+
+            if ($locked->delivery_fee === $fee) {
+                return $dispatch;
+            }
+
+            $cop = fn (int $value): string => '$'.number_format($value, 0, ',', '.');
+            $locked->forceFill([
+                'delivery_fee' => $fee,
+                'delivery_fee_source' => 'manual',
+                'history' => [...($locked->history ?? []), [
+                    'at' => now()->toIso8601String(), 'from' => $locked->status->value, 'to' => $locked->status->value,
+                    'by' => $user->name, 'via' => 'panel',
+                    'note' => "Domicilio {$cop($locked->delivery_fee)} → {$cop($fee)}: {$note}",
+                ]],
+            ])->save();
+
+            $dispatch->setRawAttributes($locked->getAttributes(), true);
+
+            return $dispatch;
+        });
     }
 
     /** Mensaje con los campos del formulario del proveedor, listo para WhatsApp. */

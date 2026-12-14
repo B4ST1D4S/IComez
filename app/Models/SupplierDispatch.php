@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property int $shipping_charged
  * @property int $products_cost
  * @property int $delivery_fee
+ * @property string $delivery_fee_source zone (tarifa de la zona) | general | manual (corregido con nota)
  * @property ?Carbon $sent_at
  * @property ?Carbon $email_sent_at
  * @property ?Carbon $whatsapp_sent_at
@@ -123,6 +124,25 @@ class SupplierDispatch extends Model
     }
 
     /** Ganancia de IComez en esta guía (sin IVA ni gastos: cobrado − costo − domicilio). */
+    /**
+     * Envío que pagó el cliente menos el domicilio del proveedor: 0 = neutro, negativo = sale
+     * de la ganancia, positivo = queda a favor de IComez.
+     */
+    public function shippingDifference(): int
+    {
+        return $this->shipping_charged - $this->delivery_fee;
+    }
+
+    /** De dónde salió el domicilio, en palabras. */
+    public function deliveryFeeSourceLabel(): string
+    {
+        return match ($this->delivery_fee_source) {
+            'zone' => 'Tarifa de la zona',
+            'manual' => 'Corregido a mano',
+            default => 'Domicilio general',
+        };
+    }
+
     public function profit(): int
     {
         return $this->amountForIcomez();

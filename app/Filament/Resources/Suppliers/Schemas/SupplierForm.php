@@ -9,7 +9,9 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentTerms;
 use App\Enums\SupplierStatus;
 use App\Filament\Support\Fields;
+use App\Models\ShippingZone;
 use App\Models\Supplier;
+use App\Models\SupplierZoneFee;
 use App\Support\CurrentOrganization;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DateTimePicker;
@@ -19,6 +21,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -28,6 +31,51 @@ use Illuminate\Validation\Rules\Unique;
 
 class SupplierForm
 {
+    /**
+     * Una casilla por cada zona de «Zonas de envío» (D-38): las zonas no se repiten aquí, solo se
+     * escribe cuánto cobra este proveedor en cada una. Vacía = usa el domicilio general.
+     *
+     * @return list<TextInput>
+     */
+    private static function zoneFeeFields(): array
+    {
+        $cop = fn (int $value): string => '$'.number_format($value, 0, ',', '.');
+
+        return ShippingZone::query()->orderByDesc('is_active')->orderBy('sort_order')->orderBy('name')->get()
+            ->map(fn (ShippingZone $zone) => Fields::money("zone_fee_{$zone->id}", $zone->name.($zone->is_active ? '' : ' (inactiva)'))
+                ->placeholder('General')
+                ->dehydrated(false)
+                ->live(onBlur: true)
+                ->afterStateHydrated(fn (TextInput $component, ?Supplier $record) => $component->state(
+                    $record?->zoneFees->firstWhere('shipping_zone_id', $zone->id)?->fee,
+                ))
+                ->helperText(function (mixed $state) use ($zone, $cop): string {
+                    $fee = filled($state) ? (int) preg_replace('/\D+/', '', (string) $state) : null;
+                    $customer = 'El cliente paga '.$cop($zone->fee);
+
+                    return match (true) {
+                        $fee === null => $customer,
+                        $fee > $zone->fee => $customer.' · pierdes '.$cop($fee - $zone->fee).' por entrega',
+                        $fee < $zone->fee => $customer.' · te quedan '.$cop($zone->fee - $fee),
+                        default => $customer.' · neutro',
+                    };
+                })
+                ->saveRelationshipsUsing(function (Supplier $record, mixed $state) use ($zone): void {
+                    $fee = filled($state) ? (int) preg_replace('/\D+/', '', (string) $state) : null;
+                    $current = SupplierZoneFee::query()->where('supplier_id', $record->id)->where('shipping_zone_id', $zone->id)->first();
+
+                    if ($fee === null) {
+                        $current?->delete();
+
+                        return;
+                    }
+
+                    ($current ?? new SupplierZoneFee(['supplier_id' => $record->id, 'shipping_zone_id' => $zone->id]))
+                        ->fill(['fee' => $fee])->save();
+                }))
+            ->values()->all();
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -108,12 +156,16 @@ class SupplierForm
                             ->options(collect(PaymentMethod::cases())->reject(fn (PaymentMethod $method) => $method === PaymentMethod::Gateway)->mapWithKeys(fn (PaymentMethod $method) => [$method->value => $method->getLabel()])->all())
                             ->helperText('Vacío = IComez despacha todo desde Pedidos (mensajero o transportadora).')
                             ->columns(1),
-                        Fields::money('dispatch_fee', 'Domicilio que cobra por entrega')
-                            ->helperText('Se descuenta de lo que cobra antes de transferirle a IComez.'),
+                        Fields::money('dispatch_fee', 'Domicilio general')
+                            ->helperText('Para las zonas que no tengan tarifa abajo. Se descuenta de lo que cobra antes de transferirle a IComez.'),
                         TextEntry::make('dispatch_link')->label('Enlace de su mini módulo de guías')
                             ->state(fn (?Supplier $record) => $record?->dispatch_token ? route('supplier.dispatches', $record->dispatch_token) : 'Se crea con su primera guía.')
                             ->copyable(fn (?Supplier $record) => filled($record?->dispatch_token))
                             ->helperText('Sin usuario ni contraseña. Si tiene usuario de proveedor, también las ve en su portal.'),
+                        Fieldset::make('Domicilio por zona')
+                            ->columnSpanFull()
+                            ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
+                            ->schema(fn () => self::zoneFeeFields()),
                     ]),
 
                 Section::make('Contactos')

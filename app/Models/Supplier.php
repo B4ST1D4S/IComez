@@ -97,6 +97,28 @@ class Supplier extends Model
         return in_array($method->value, $this->dispatch_payment_methods ?? [], true);
     }
 
+    /**
+     * Domicilio que cobra en la zona del cliente: su tarifa de esa zona; si no tiene,
+     * el domicilio general; si tampoco, 0 (D-38).
+     *
+     * @return array{fee: int, source: 'zone'|'general'}
+     */
+    public function dispatchFeeFor(?int $shippingZoneId): array
+    {
+        $zoneFee = $shippingZoneId === null ? null
+            : $this->zoneFees()->where('shipping_zone_id', $shippingZoneId)->value('fee');
+
+        return $zoneFee !== null
+            ? ['fee' => (int) $zoneFee, 'source' => 'zone']
+            : ['fee' => (int) ($this->dispatch_fee ?? 0), 'source' => 'general'];
+    }
+
+    /** @return HasMany<SupplierZoneFee, $this> */
+    public function zoneFees(): HasMany
+    {
+        return $this->hasMany(SupplierZoneFee::class);
+    }
+
     /** @return HasMany<SupplierDispatch, $this> */
     public function dispatches(): HasMany
     {

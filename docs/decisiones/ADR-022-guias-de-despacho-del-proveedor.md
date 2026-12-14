@@ -13,9 +13,11 @@
   - pestañas pendientes, despachadas, novedad y devoluciones.
 - Respuestas del usuario: configuración **por proveedor**; acceso **«Ambos»** (enlace sin clave + portal con usuario); recaudo **«las dos opciones»** (pago automático «Por verificar» al entregar + registro manual).
 - Después pidió **reforzar la dirección** pidiendo la ubicación donde quiere recibir el pedido (D-37).
+- Luego pidió que el domicilio del proveedor varíe por zona, sin manejar dos tablas de zonas con la misma información (D-38).
 - Respaldos:
   - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-guias-contra-entrega-proveedor`;
-  - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-ubicacion-en-direccion`.
+  - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-ubicacion-en-direccion`;
+  - `c:\proyect\respaldos\IComez-2026-12-14-antes-de-tarifas-domicilio-proveedor`.
 
 ## Decisión
 
@@ -82,6 +84,21 @@
   - el pedido en el panel, con el enlace «Ubicación del cliente»;
   - el mensajero propio, como destino si el cliente no compartió otro en el seguimiento.
 - Si el cliente cambia la dirección o el barrio desde la tienda, el punto se borra para no mandar al mensajero a un sitio viejo.
+
+### 8. Domicilio del proveedor por zona (D-38)
+- **Una sola lista de zonas:** la de «Zonas de envío». Ahí se crean las zonas y se fija lo que paga el cliente; no hay otra lista de zonas para proveedores.
+- **Tarifas del proveedor:** `supplier_zone_fees` (proveedor + zona + valor, única por proveedor y zona) guarda solo lo que cobra cada proveedor por entregar en cada zona.
+  - En la ficha del proveedor («Despacho propio» → «Domicilio por zona») aparece una casilla por cada zona, generada desde Zonas de envío. Una zona nueva aparece sola.
+  - Junto a cada casilla se ve lo que paga el cliente y la diferencia: «neutro», «te quedan $X» o «pierdes $X por entrega».
+  - Casilla vacía = usa el «Domicilio general» del proveedor. Sin general = $0.
+  - Los cambios quedan en la auditoría (quién, cuándo, valor anterior).
+- **La guía guarda el valor del día:** domicilio y su origen en `delivery_fee_source` (zona, general o corregido a mano). Cambiar una tarifa después no altera guías viejas.
+- **Dos valores que no se mezclan:**
+  - lo que paga el cliente (envío de la zona, `shipping_charged`);
+  - lo que cobra el proveedor (`delivery_fee`).
+  - `shippingDifference()` = cliente − proveedor: 0 neutro, negativo sale de la ganancia. El panel lo muestra en el detalle y en la columna «Domicilio».
+- **Corregir domicilio de una guía puntual:** acción del panel con `orders.logistics`, motivo obligatorio, valor anterior y nuevo en el historial. No se permite en guías ya pagadas por el proveedor, devueltas o canceladas. Si la guía se regenera, la corrección manual se respeta.
+- **El proveedor** ve su domicilio y lo que debe transferir; no ve lo que pagó el cliente de envío ni la ganancia de IComez.
 
 ## Consecuencias
 - Los proveedores que despachan no necesitan cuenta, pero el enlace es un secreto. Regenerarlo invalida el anterior.
