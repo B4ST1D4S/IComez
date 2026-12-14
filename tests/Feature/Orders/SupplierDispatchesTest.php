@@ -497,3 +497,35 @@ it('el seguimiento del cliente sigue la guía del proveedor aunque la logística
     $dispatch->forceFill(['status' => SupplierDispatchStatus::Delivered])->save();
     expect($order->fresh()->trackingStep())->toBe(4);
 });
+
+it('el encabezado del seguimiento cuenta en qué va el pedido', function () {
+    actingAsRole('admin');
+    $order = codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $service = app(SupplierDispatches::class);
+    auth()->logout();
+
+    $this->get($order->trackingUrl())->assertSee('¡Recibimos tu pedido!');
+
+    $service->transition($dispatch, SupplierDispatchStatus::Dispatched, null);
+    $this->get($order->trackingUrl())->assertSee('¡Tu pedido va en camino!')->assertSee('para pagar al recibirlo')->assertDontSee('¡Recibimos tu pedido!');
+
+    $service->transition($dispatch, SupplierDispatchStatus::Delivered, null);
+    $this->get($order->trackingUrl())->assertSee('¡Pedido entregado!');
+});
+
+it('al pagar, el proveedor ve «Seleccionar todas» y el total a transferir', function () {
+    actingAsRole('admin');
+    codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $service = app(SupplierDispatches::class);
+    $service->transition($dispatch, SupplierDispatchStatus::Dispatched, null);
+    $service->transition($dispatch, SupplierDispatchStatus::Delivered, null);
+    auth()->logout();
+
+    Livewire::test(DispatchGuides::class, ['token' => $dispatch->supplier->dispatch_token])
+        ->set('tab', 'to_pay')
+        ->assertSee('Seleccionar todas')
+        ->assertSee('total a transferir')
+        ->assertSee('Por transferir en total: $'.number_format($dispatch->fresh()->amountForIcomez(), 0, ',', '.'));
+});

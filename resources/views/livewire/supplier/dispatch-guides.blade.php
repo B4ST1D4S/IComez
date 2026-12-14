@@ -65,13 +65,34 @@
 
     @if ($tab === 'to_pay' && $guides->isNotEmpty() && $access->canReportPayment())
         {{-- «Ya transferí a IComez» (D-40): marca las guías y deja la observación del pago. --}}
-        <div class="mt-4 rounded-2xl border border-volt-200 bg-volt-50/60 p-4">
-            <p class="text-sm font-semibold">¿Ya le transferiste a IComez? Marca las guías y cuéntanos cómo pagaste.</p>
-            <div class="mt-3 flex flex-wrap items-center gap-2">
-                <button type="button" wire:click="$set('selected', {{ json_encode($guides->pluck('id')->map(fn ($id) => (string) $id)->values()) }})" class="btn-ghost h-10 text-sm">Marcar todas ({{ $cop($owed) }})</button>
-                <input type="text" wire:model="paymentNote" maxlength="490" placeholder="Observación: Nequi 300…, ref. 12345, 14/12" class="field h-10 min-w-0 flex-1">
-                <button type="button" wire:click="reportPayment" wire:loading.attr="disabled" class="btn-primary h-10">Ya transferí a IComez</button>
+        {{-- Seleccionar todas y total en vivo (D-45): se suma al marcar, sin esperar al servidor. --}}
+        <div class="sticky top-20 z-10 mt-4 rounded-2xl border border-volt-200 bg-surface/95 p-4 shadow-sm backdrop-blur"
+             x-data="{
+                amounts: @js($guides->mapWithKeys(fn ($guide) => [(string) $guide->id => $guide->amountForIcomez()])),
+                money: new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }),
+                get chosen() { return ($wire.selected || []).map(String).filter((id) => id in this.amounts) },
+                get total() { return this.chosen.reduce((sum, id) => sum + this.amounts[id], 0) },
+                get all() { return this.chosen.length === Object.keys(this.amounts).length },
+                toggleAll(on) { $wire.selected = on ? Object.keys(this.amounts) : [] },
+             }">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <label class="inline-flex cursor-pointer items-center gap-3 text-sm font-semibold">
+                    <input type="checkbox" class="size-5 accent-volt-600" :checked="all" x-on:change="toggleAll($event.target.checked)">
+                    Seleccionar todas
+                </label>
+                <p class="text-sm">
+                    <span class="text-ink-500" x-text="chosen.length === 1 ? '1 guía · total a transferir' : chosen.length + ' guías · total a transferir'"></span>
+                    <strong class="ml-1 font-display text-xl text-amber-600" x-text="'$' + money.format(total)">$0</strong>
+                </p>
             </div>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+                <input type="text" wire:model="paymentNote" maxlength="490" placeholder="¿Cómo pagaste? Nequi 300…, ref. 12345, 14/12" class="field h-11 min-w-0 flex-1">
+                <button type="button" wire:click="reportPayment" wire:loading.attr="disabled" x-bind:disabled="chosen.length === 0" class="btn-primary h-11 disabled:opacity-50">
+                    <x-heroicon-o-banknotes class="size-5"/>
+                    <span x-text="chosen.length ? 'Ya transferí $' + money.format(total) + ' a IComez' : 'Marca las guías que pagaste'">Ya transferí a IComez</span>
+                </button>
+            </div>
+            <p class="mt-2 text-xs text-ink-500">Por transferir en total: {{ $cop($owed) }}</p>
         </div>
     @endif
 
