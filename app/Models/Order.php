@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\SalesChannel;
+use App\Enums\SupplierDispatchStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasVisibleCode;
@@ -281,12 +282,36 @@ class Order extends Model
      */
     public function trackingStep(): int
     {
+        // Si un proveedor despacha todo el pedido, el cliente ve el avance de su guía sin esperar
+        // a que IComez mueva la logística (D-44).
+        $supplierStep = $this->wholeOrderSupplierStep();
+
         return match (true) {
-            $this->logistics_status === LogisticsStatus::Delivered || $this->status === OrderStatus::Completed => 4,
-            in_array($this->logistics_status, [LogisticsStatus::Dispatched, LogisticsStatus::InTransit, LogisticsStatus::OutForDelivery, LogisticsStatus::Incident], true) => 3,
+            $this->logistics_status === LogisticsStatus::Delivered || $this->status === OrderStatus::Completed || $supplierStep === 4 => 4,
+            in_array($this->logistics_status, [LogisticsStatus::Dispatched, LogisticsStatus::InTransit, LogisticsStatus::OutForDelivery, LogisticsStatus::Incident], true) || $supplierStep === 3 => 3,
             $this->logistics_status === LogisticsStatus::Preparing || $this->status === OrderStatus::InProgress => 2,
             $this->status === OrderStatus::Confirmed => 1,
             default => 0,
+        };
+    }
+
+    /** Paso del seguimiento según la guía del proveedor que cubre todo el pedido (null si no hay). */
+    private function wholeOrderSupplierStep(): ?int
+    {
+        if (! $this->exists || $this->status === OrderStatus::Cancelled) {
+            return null;
+        }
+
+        $itemCount = $this->items()->count();
+        $guide = $this->supplierDispatches()->whereNot('status', 'cancelled')->get(['status', 'items', 'dispatched_at'])
+            ->first(fn (SupplierDispatch $dispatch) => count($dispatch->items) === $itemCount);
+
+        return match ($guide?->status) {
+            SupplierDispatchStatus::Delivered => 4,
+            SupplierDispatchStatus::Dispatched => 3,
+            // Novedad con el paquete ya en la calle; antes de salir sigue «en preparación».
+            SupplierDispatchStatus::Incident => $guide->dispatched_at !== null ? 3 : null,
+            default => null,
         };
     }
 

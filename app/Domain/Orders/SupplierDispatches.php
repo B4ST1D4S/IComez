@@ -3,6 +3,7 @@
 namespace App\Domain\Orders;
 
 use App\Domain\Orders\Actions\ChangeLogisticsStatus;
+use App\Domain\Orders\Actions\ChangeOrderStatus;
 use App\Domain\Orders\Actions\ReviewPayment;
 use App\Enums\DispatchAccessRole;
 use App\Enums\LogisticsStatus;
@@ -49,6 +50,7 @@ class SupplierDispatches
         private ChangeLogisticsStatus $logistics,
         private SupplierConfirmations $confirmations,
         private ReviewPayment $reviewPayment,
+        private ChangeOrderStatus $orderStatus,
     ) {}
 
     /** Nombre de quien actúa desde un enlace personal («Juan (mensajero)»), para el historial. */
@@ -516,6 +518,13 @@ class SupplierDispatches
 
             if (! $this->coversWholeOrder($dispatch)) {
                 return null;
+            }
+
+            // La logística es toda del proveedor (D-44): si ya aceptó, despachó o entregó todo el
+            // pedido, el pedido queda confirmado aunque falte la confirmación de existencias.
+            if (in_array($target, [SupplierDispatchStatus::Accepted, SupplierDispatchStatus::Dispatched, SupplierDispatchStatus::Delivered], true)
+                && $order->refresh()->status === OrderStatus::Pending) {
+                $this->orderStatus->applyAutomatically($order, OrderStatus::Confirmed, $by, "Automático: {$label} — el proveedor despacha todo el pedido");
             }
 
             $path = match ($target) {

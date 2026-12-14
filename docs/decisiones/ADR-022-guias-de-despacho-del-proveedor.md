@@ -146,6 +146,14 @@
 - El historial registra quién actuó: «Juan (mensajero)», «Marta (pagos)».
 - Los permisos se validan en el servidor (`DispatchAccessRole`), no solo ocultando botones.
 
+### 12. La logística del proveedor no depende de IComez (D-44)
+- **Confirmación automática:** si la guía cubre todo el pedido y el proveedor la acepta, despacha o entrega, el pedido se confirma solo (`ChangeOrderStatus::applyAutomatically`), aunque falte o haya vencido la confirmación de existencias. Después, la logística avanza como siempre.
+- **El seguimiento sigue la guía:** `Order::trackingStep()` usa la guía que cubre todo el pedido.
+  - «Despachada» (o novedad con el paquete en la calle) = «En camino».
+  - «Entregada» = «Entregado».
+  - Así el cliente lo ve aunque la logística del pedido no se haya movido.
+- **Botones visibles en cada guía (D-43):** Imprimir, Llamar, WhatsApp al cliente y Ver ubicación.
+
 ## Consecuencias
 - Los proveedores que despachan no necesitan cuenta, pero el enlace es un secreto. Regenerarlo invalida el anterior.
 - El dinero que recauda el mensajero del proveedor no se cuenta como pagado hasta que IComez lo confirma.

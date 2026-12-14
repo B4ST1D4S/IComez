@@ -15,6 +15,7 @@ use App\Livewire\Supplier\DispatchGuides;
 use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Models\ShippingZone;
+use App\Models\SupplierConfirmation;
 use App\Models\SupplierDispatch;
 use App\Notifications\SupplierDispatchCreated;
 use App\Notifications\SupplierDispatchMail;
@@ -466,6 +467,33 @@ it('marcar «Despachada» directo desde pendiente confirma y despacha el pedido 
         ->call('move', $dispatch->id, 'dispatched');
 
     $order->refresh();
-    dump(collect($dispatch->fresh()->history)->pluck('note')->all(), $order->status->value, $order->logistics_status->value);
     expect($order->logistics_status)->toBe(LogisticsStatus::Dispatched);
+});
+
+it('si falta la confirmación de existencias, despachar todo el pedido igual lo confirma y lo despacha', function () {
+    actingAsRole('admin');
+    $order = codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    SupplierConfirmation::query()->delete();
+
+    app(SupplierDispatches::class)->transition($dispatch, SupplierDispatchStatus::Dispatched, null);
+
+    $order->refresh();
+    expect($order->status)->not->toBe(OrderStatus::Pending)
+        ->and($order->logistics_status)->toBe(LogisticsStatus::Dispatched)
+        ->and($order->trackingStep())->toBe(3);
+});
+
+it('el seguimiento del cliente sigue la guía del proveedor aunque la logística no se haya movido', function () {
+    actingAsRole('admin');
+    $order = codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+
+    expect($order->fresh()->trackingStep())->toBe(0);
+
+    $dispatch->forceFill(['status' => SupplierDispatchStatus::Dispatched, 'dispatched_at' => now()])->save();
+    expect($order->fresh()->trackingStep())->toBe(3);
+
+    $dispatch->forceFill(['status' => SupplierDispatchStatus::Delivered])->save();
+    expect($order->fresh()->trackingStep())->toBe(4);
 });
