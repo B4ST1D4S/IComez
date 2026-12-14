@@ -85,7 +85,7 @@ class SupplierDispatchResource extends Resource
             ->formatStateUsing(fn ($state) => Fields::cop((int) $state));
 
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['order', 'supplier']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['order', 'supplier', 'courier']))
             ->defaultSort('created_at', 'desc')
             ->striped()
             ->columns([
@@ -97,6 +97,8 @@ class SupplierDispatchResource extends Resource
                 TextColumn::make('supplier.name')->label('Proveedor')->weight(FontWeight::Medium)->searchable(),
                 TextColumn::make('customer_name')->label('Cliente')->searchable()
                     ->description(fn (SupplierDispatch $record) => $record->city.' · '.$record->address),
+                TextColumn::make('courier.name')->label('Mensajero')->placeholder('Sin asignar')->toggleable()
+                    ->description(fn (SupplierDispatch $record) => $record->courier_sent_at !== null ? 'Guía enviada '.$record->courier_sent_at->timezone('America/Bogota')->format('d/m g:i a') : null),
                 TextColumn::make('status')->label('Estado')->badge()->sortable()->tooltip(fn (SupplierDispatch $record) => $record->last_note),
                 TextColumn::make('amount_to_collect')->label('Cobra al cliente')->alignEnd()->weight(FontWeight::SemiBold)
                     ->formatStateUsing(fn ($state) => Fields::cop((int) $state))
@@ -132,7 +134,38 @@ class SupplierDispatchResource extends Resource
                 SelectFilter::make('status')->label('Estado')->options(SupplierDispatchStatus::class)->multiple(),
             ])
             ->recordActions([
-                Action::make('whatsapp')->label('WhatsApp')->icon(Heroicon::OutlinedChatBubbleLeftRight)->color('success')
+                Action::make('whatsappCourier')->label('WhatsApp mensajero')->icon(Heroicon::OutlinedTruck)->color('success')
+                    ->url(fn (SupplierDispatch $record) => app(SupplierDispatches::class)->courierWhatsappLink($record), shouldOpenInNewTab: true)
+                    ->visible(fn (SupplierDispatch $record) => $record->status->isOpen() && $record->courier !== null && app(SupplierDispatches::class)->courierWhatsappLink($record) !== null),
+                Action::make('courier')->label('Mensajero')->icon(Heroicon::OutlinedUserPlus)->color('gray')
+                    ->visible(fn (SupplierDispatch $record) => $record->status->isOpen() && (auth()->user()?->can('orders.logistics') ?? false))
+                    ->modalHeading(fn (SupplierDispatch $record) => "Mensajero de la guía {$record->code}")
+                    ->modalDescription('Elige uno de los mensajeros del proveedor o crea uno nuevo con su celular. Luego envíale la guía con «WhatsApp mensajero».')
+                    ->fillForm(fn (SupplierDispatch $record) => ['courier' => $record->courier_contact_id])
+                    ->schema(fn (SupplierDispatch $record) => [
+                        Select::make('courier')->label('Mensajero')->native(false)->placeholder('Sin asignar')
+                            ->options(SupplierDispatches::couriers($record->supplier)->pluck('name', 'id')->all()),
+                        TextInput::make('new_name')->label('…o crea uno nuevo: nombre')->maxLength(120),
+                        TextInput::make('new_phone')->label('Celular (WhatsApp)')->tel()->maxLength(20)->requiredWith('new_name'),
+                    ])
+                    ->action(function (SupplierDispatch $record, array $data): void {
+                        $service = app(SupplierDispatches::class);
+
+                        try {
+                            $courierId = filled($data['new_name'] ?? null)
+                                ? $service->addCourier($record->supplier, $data['new_name'], $data['new_phone'] ?? null)->id
+                                : (filled($data['courier'] ?? null) ? (int) $data['courier'] : null);
+                            $service->assignCourier($record, $courierId, self::user());
+                        } catch (OrderRuleException $exception) {
+                            Notification::make()->danger()->title($exception->getMessage())->send();
+
+                            return;
+                        }
+
+                        $record->load('courier');
+                        Notification::make()->success()->title($record->courier !== null ? "Guía {$record->code}: mensajero {$record->courier->name}" : "Guía {$record->code}: sin mensajero")->send();
+                    }),
+                Action::make('whatsapp')->label('WhatsApp proveedor')->icon(Heroicon::OutlinedChatBubbleLeftRight)->color('success')
                     ->url(fn (SupplierDispatch $record) => app(SupplierDispatches::class)->whatsappLink($record), shouldOpenInNewTab: true)
                     ->visible(fn (SupplierDispatch $record) => $record->status->isOpen() && SupplierDispatches::supplierPhone($record->supplier) !== null),
                 Action::make('move')->label('Cambiar estado')->icon(Heroicon::OutlinedArrowPath)->color('gray')

@@ -22,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property string $code
  * @property int $order_id
  * @property int $supplier_id
+ * @property ?int $courier_contact_id Mensajero asignado (contacto del proveedor, D-47)
+ * @property ?Carbon $courier_sent_at
  * @property PaymentMethod $payment_method
  * @property SupplierDispatchStatus $status
  * @property list<array{order_item_id: int, product_id: ?int, reference: string, name: string, quantity: int, unit_price: int, line_total: int, unit_cost: int}> $items
@@ -55,6 +57,7 @@ use Illuminate\Support\Carbon;
  * @property ?list<array{at: string, from: ?string, to: string, by: ?string, via: string, note: ?string}> $history
  * @property-read Order $order
  * @property-read Supplier $supplier
+ * @property-read ?SupplierContact $courier
  * @property-read ?Payment $payment
  */
 class SupplierDispatch extends Model
@@ -62,7 +65,7 @@ class SupplierDispatch extends Model
     /** @use HasFactory<SupplierDispatchFactory> */
     use BelongsToOrganization, HasFactory, HasVisibleCode;
 
-    protected $guarded = ['id', 'organization_id', 'code', 'status', 'history', 'settled_at', 'settled_by', 'payment_id', 'payment_reported_at', 'payment_report_note'];
+    protected $guarded = ['id', 'organization_id', 'code', 'status', 'history', 'settled_at', 'settled_by', 'payment_id', 'payment_reported_at', 'payment_report_note', 'courier_contact_id', 'courier_sent_at'];
 
     public static function codePrefix(): string
     {
@@ -99,6 +102,7 @@ class SupplierDispatch extends Model
             'returned_at' => 'datetime',
             'settled_at' => 'datetime',
             'payment_reported_at' => 'datetime',
+            'courier_sent_at' => 'datetime',
         ];
     }
 
@@ -112,6 +116,12 @@ class SupplierDispatch extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    /** @return BelongsTo<SupplierContact, $this> */
+    public function courier(): BelongsTo
+    {
+        return $this->belongsTo(SupplierContact::class, 'courier_contact_id');
     }
 
     /** @return BelongsTo<Payment, $this> */

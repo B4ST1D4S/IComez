@@ -154,6 +154,15 @@
   - Así el cliente lo ve aunque la logística del pedido no se haya movido.
 - **Botones visibles en cada guía (D-43):** Imprimir, Llamar, WhatsApp al cliente y Ver ubicación.
 
+### 13. Mensajero de cada guía y envío por WhatsApp (D-47)
+- Cada guía puede tener un mensajero: un contacto del proveedor con acceso de mensajero (`supplier_dispatches.courier_contact_id`).
+- El encargado lo elige en la misma tarjeta de la guía. Con «+ Nuevo mensajero» lo crea con nombre y celular y queda asignado en el mismo paso. Su enlace personal se genera solo.
+- «Enviar al mensajero» abre WhatsApp con la guía (sin costos) y el enlace personal del mensajero para marcar Despachada, Entregada o Novedad. Queda la hora de envío.
+- «Enviar al proveedor» abre WhatsApp al contacto principal del proveedor con la guía.
+- El mensajero ve solo sus guías y las que no tienen mensajero; no puede reasignar.
+- IComez hace lo mismo desde el panel: columna «Mensajero» y acciones «Mensajero», «WhatsApp mensajero» y «WhatsApp proveedor».
+- El cambio de mensajero queda en el historial de la guía y avisa en la campana.
+
 ## Consecuencias
 - Los proveedores que despachan no necesitan cuenta, pero el enlace es un secreto. Regenerarlo invalida el anterior.
 - El dinero que recauda el mensajero del proveedor no se cuenta como pagado hasta que IComez lo confirma.

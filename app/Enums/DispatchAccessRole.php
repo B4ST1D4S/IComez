@@ -75,4 +75,10 @@ enum DispatchAccessRole: string implements HasLabel
     {
         return $this !== self::Payments;
     }
+
+    /** Asigna el mensajero de cada guía y le envía la guía por WhatsApp (D-47). */
+    public function canAssignCourier(): bool
+    {
+        return $this === self::Manager;
+    }
 }

@@ -529,3 +529,73 @@ it('al pagar, el proveedor ve «Seleccionar todas» y el total a transferir', fu
         ->assertSee('total a transferir')
         ->assertSee('Por transferir en total: $'.number_format($dispatch->fresh()->amountForIcomez(), 0, ',', '.'));
 });
+
+it('el encargado crea y asigna el mensajero en la guía y le envía la guía por WhatsApp (D-47)', function () {
+    actingAsRole('admin');
+    codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+    $token = $dispatch->supplier->dispatch_token;
+
+    Livewire::test(DispatchGuides::class, ['token' => $token])
+        ->assertSee('Sin asignar')
+        ->assertSee('Enviar al proveedor')
+        ->call('assignCourier', $dispatch->id, 'new')
+        ->assertSet('addingCourierFor', $dispatch->id)
+        ->set('newCourierName', 'Pedro Moto')
+        ->set('newCourierPhone', '310 222 3344')
+        ->call('addCourier')
+        ->assertHasNoErrors()
+        ->assertSee('Enviar al mensajero')
+        ->call('courierSent', $dispatch->id);
+
+    $dispatch->refresh()->load('courier');
+    $service = app(SupplierDispatches::class);
+
+    expect($dispatch->courier->name)->toBe('Pedro Moto')
+        ->and($dispatch->courier->dispatch_role)->toBe('courier')
+        ->and($dispatch->courier_sent_at)->not->toBeNull()
+        ->and(collect($dispatch->history)->last()['note'])->toBe('Mensajero asignado: Pedro Moto')
+        ->and($service->courierWhatsappLink($dispatch))->toContain('573102223344')
+        ->and($service->courierMessage($dispatch))->toContain('Hola Pedro Moto', 'VALOR A COBRAR', $dispatch->courier->dispatchLink())
+        ->not->toContain('COSTO');
+});
+
+it('el mensajero solo ve sus guías y las que no tienen mensajero; no puede reasignar (D-47)', function () {
+    actingAsRole('admin');
+    $variant = selfDispatchingVariant();
+    codOrder($variant);
+    codOrder($variant);
+    codOrder($variant);
+    [$mine, $other, $free] = SupplierDispatch::query()->orderBy('id')->get()->all();
+    $supplier = $mine->supplier;
+    $juan = $supplier->contacts()->create(['name' => 'Juan', 'whatsapp' => '3001234567', 'dispatch_role' => 'courier']);
+    $luis = $supplier->contacts()->create(['name' => 'Luis', 'whatsapp' => '3007654321', 'dispatch_role' => 'courier']);
+    $service = app(SupplierDispatches::class);
+    $service->assignCourier($mine, $juan->id, null);
+    $service->assignCourier($other, $luis->id, null);
+
+    Livewire::test(DispatchGuides::class, ['token' => $juan->dispatch_token])
+        ->assertSee($mine->code)->assertSee($free->code)->assertDontSee($other->code)
+        ->assertDontSee('Enviar al proveedor')
+        ->call('assignCourier', $mine->id, (string) $luis->id)
+        ->assertSet('problem', 'Esa guía no está disponible.');
+
+    expect($mine->fresh()->courier_contact_id)->toBe($juan->id);
+
+    $foreign = selfDispatchingVariant()->preferredOffer->supplier->contacts()->create(['name' => 'Ajeno', 'dispatch_role' => 'courier']);
+    expect(fn () => $service->assignCourier($mine, $foreign->id, null))->toThrow(OrderRuleException::class, 'Ese mensajero no es de este proveedor.');
+});
+
+it('IComez asigna el mensajero desde el panel y ve el WhatsApp al mensajero (D-47)', function () {
+    actingAsRole('admin');
+    codOrder(selfDispatchingVariant());
+    $dispatch = SupplierDispatch::query()->sole();
+
+    Livewire::test(ListSupplierDispatches::class)
+        ->assertTableActionHidden('whatsappCourier', $dispatch)
+        ->callTableAction('courier', $dispatch, ['new_name' => 'Carlos', 'new_phone' => '3159998877'])
+        ->assertHasNoTableActionErrors()
+        ->assertTableActionVisible('whatsappCourier', $dispatch->fresh());
+
+    expect($dispatch->fresh()->courier->name)->toBe('Carlos');
+});

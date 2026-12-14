@@ -68,7 +68,7 @@ class SupplierDispatches
      * Resuelve un enlace del mini módulo: el general del proveedor (encargado) o el personal
      * de un contacto (encargado, pagos o mensajero). Null si no existe.
      *
-     * @return array{supplier: Supplier, role: DispatchAccessRole, actor: ?string}|null
+     * @return array{supplier: Supplier, role: DispatchAccessRole, actor: ?string, contactId: ?int}|null
      */
     public static function resolveToken(string $token): ?array
     {
@@ -79,7 +79,7 @@ class SupplierDispatches
         $supplier = Supplier::withoutGlobalScopes()->with('organization')->where('dispatch_token', $token)->first();
 
         if ($supplier !== null) {
-            return ['supplier' => $supplier, 'role' => DispatchAccessRole::Manager, 'actor' => null];
+            return ['supplier' => $supplier, 'role' => DispatchAccessRole::Manager, 'actor' => null, 'contactId' => null];
         }
 
         $contact = SupplierContact::query()->where('dispatch_token', $token)->whereNotNull('dispatch_role')->first();
@@ -91,7 +91,7 @@ class SupplierDispatches
 
         $role = DispatchAccessRole::from((string) $contact->dispatch_role);
 
-        return ['supplier' => $supplier, 'role' => $role, 'actor' => "{$contact->name} ({$role->shortLabel()})"];
+        return ['supplier' => $supplier, 'role' => $role, 'actor' => "{$contact->name} ({$role->shortLabel()})", 'contactId' => $contact->id];
     }
 
     /**
@@ -417,6 +417,102 @@ class SupplierDispatches
             '',
             'Gestiona tus guías aquí: '.$this->link($dispatch->supplier),
         ]);
+    }
+
+    /**
+     * Mensajeros del proveedor: sus contactos con acceso de mensajero (D-47).
+     *
+     * @return Collection<int, SupplierContact>
+     */
+    public static function couriers(Supplier $supplier): Collection
+    {
+        return SupplierContact::query()->where('supplier_id', $supplier->id)
+            ->where('dispatch_role', DispatchAccessRole::Courier->value)->orderBy('name')->get();
+    }
+
+    /** Crea un mensajero en un paso (nombre + celular) con su enlace personal listo. */
+    public function addCourier(Supplier $supplier, ?string $name, ?string $phone): SupplierContact
+    {
+        $name = trim((string) $name);
+        $normalized = filled($phone) ? CheckoutData::normalizePhone((string) $phone) : null;
+
+        if ($name === '') {
+            throw new OrderRuleException('Escribe el nombre del mensajero.');
+        }
+
+        if ($normalized === null) {
+            throw new OrderRuleException('Escribe un celular válido del mensajero (10 dígitos).');
+        }
+
+        return $supplier->contacts()->create([
+            'name' => Str::limit($name, 120, ''),
+            'position' => 'Mensajero',
+            'whatsapp' => $normalized,
+            'dispatch_role' => DispatchAccessRole::Courier->value,
+        ]);
+    }
+
+    /** Asigna (o quita, con null) el mensajero de la guía y lo deja en el historial. */
+    public function assignCourier(SupplierDispatch $dispatch, ?int $contactId, ?User $by, string $via = 'panel'): SupplierDispatch
+    {
+        return DB::transaction(function () use ($dispatch, $contactId, $by, $via): SupplierDispatch {
+            /** @var SupplierDispatch $locked */
+            $locked = SupplierDispatch::query()->whereKey($dispatch->id)->lockForUpdate()->with(['order', 'supplier'])->firstOrFail();
+
+            if (! $locked->status->isOpen()) {
+                throw new OrderRuleException("La guía está «{$locked->status->getLabel()}»: ya no cambia de mensajero.");
+            }
+
+            $courier = $contactId === null ? null : self::couriers($locked->supplier)->firstWhere('id', $contactId);
+
+            if ($contactId !== null && $courier === null) {
+                throw new OrderRuleException('Ese mensajero no es de este proveedor.');
+            }
+
+            if ($locked->courier_contact_id === $courier?->id) {
+                return $dispatch;
+            }
+
+            $note = $courier !== null ? "Mensajero asignado: {$courier->name}" : 'Sin mensajero asignado';
+            $locked->courier_contact_id = $courier?->id;
+            $locked->history = [...($locked->history ?? []), $this->entry($locked->status, $locked->status, $by, $via, $note)];
+            $locked->save();
+            $dispatch->setRawAttributes($locked->getAttributes(), true);
+            $dispatch->unsetRelation('courier');
+            $this->alertStaff($locked, $by, $note);
+
+            return $dispatch;
+        });
+    }
+
+    /** Guía para el mensajero: los mismos datos (sin costos) y su enlace personal para marcar la entrega. */
+    public function courierMessage(SupplierDispatch $dispatch): string
+    {
+        $courier = $dispatch->courier;
+        $link = $courier?->dispatchLink() ?? $this->link($dispatch->supplier);
+        $lines = explode("\n", $this->message($dispatch));
+        array_pop($lines);
+
+        return implode("\n", [
+            ...($courier !== null ? ["Hola {$courier->name}, te asignamos esta entrega:", ''] : []),
+            ...$lines,
+            'Marca Despachada, Entregada o Novedad aquí: '.$link,
+        ]);
+    }
+
+    /** WhatsApp del mensajero asignado con la guía lista para enviar (null si no tiene celular). */
+    public function courierWhatsappLink(SupplierDispatch $dispatch): ?string
+    {
+        $courier = $dispatch->courier;
+        $phone = null;
+
+        foreach ([$courier?->whatsapp, $courier?->phone] as $number) {
+            if ($phone === null && filled($number)) {
+                $phone = CheckoutData::normalizePhone((string) $number);
+            }
+        }
+
+        return $phone === null ? null : WhatsApp::link($phone, $this->courierMessage($dispatch));
     }
 
     /** WhatsApp del contacto del proveedor con la guía lista para enviar. */
