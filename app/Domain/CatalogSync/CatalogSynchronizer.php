@@ -140,6 +140,9 @@ class CatalogSynchronizer
     /**
      * Crea el producto «Importado» con su variante y su oferta. También lo usa la
      * importación manual de productos sueltos (ImportCatalogItems).
+     *
+     * Cada proveedor crea su propio producto aunque la referencia ya exista: así se ven las
+     * estadísticas de cada uno. Los repetidos se unen a mano desde «Repetidos» (D-35).
      */
     public function createProduct(CatalogSource $source, ExternalProduct $external, ?int $categoryId): SupplierOffer
     {
@@ -162,6 +165,20 @@ class CatalogSynchronizer
             'is_active' => true,
         ]);
 
+        $offer = $this->newOffer($source, $external, $variant);
+
+        $variant->forceFill(['preferred_offer_id' => $offer->id])->save();
+        $this->referencePricing->apply($offer, $source);
+
+        if ($external->imageUrls !== []) {
+            DownloadCatalogImages::dispatch($product->id, $external->imageUrls)->afterCommit();
+        }
+
+        return $offer;
+    }
+
+    private function newOffer(CatalogSource $source, ExternalProduct $external, ProductVariant $variant): SupplierOffer
+    {
         $offer = new SupplierOffer([
             'supplier_id' => $source->supplier_id,
             'product_variant_id' => $variant->id,
@@ -183,13 +200,6 @@ class CatalogSynchronizer
         $offer->costChangeSource = 'sync';
         $offer->forceFill(['catalog_source_id' => $source->id, 'source_seen_at' => now()])->save();
         $offer->setRelation('variant', $variant);
-
-        $variant->forceFill(['preferred_offer_id' => $offer->id])->save();
-        $this->referencePricing->apply($offer, $source);
-
-        if ($external->imageUrls !== []) {
-            DownloadCatalogImages::dispatch($product->id, $external->imageUrls)->afterCommit();
-        }
 
         return $offer;
     }

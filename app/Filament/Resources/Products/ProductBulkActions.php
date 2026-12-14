@@ -5,8 +5,10 @@ namespace App\Filament\Resources\Products;
 use App\Domain\Analytics\Period;
 use App\Domain\Catalog\Actions\ApplyMarginTiers;
 use App\Domain\Catalog\Actions\BulkUpdateProducts;
+use App\Domain\Catalog\Actions\MergeProducts;
 use App\Domain\Catalog\CatalogRuleException;
 use App\Domain\Catalog\ProductPromotions;
+use App\Enums\ProductStatus;
 use App\Filament\Resources\Products\Tables\ProductsTable;
 use App\Jobs\ApplyMarginTiersJob;
 use App\Jobs\ApplyPromotionJob;
@@ -19,6 +21,7 @@ use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -64,6 +67,67 @@ final class ProductBulkActions
                 Notification::make()->success()->title("Categoría cambiada en {$changed} productos")->send();
             })
             ->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * Une productos repetidos (D-35): eliges cuál queda y los demás se le suman con sus
+     * proveedores, fotos y estadísticas. El cliente verá uno solo.
+     */
+    public static function merge(): BulkAction
+    {
+        return BulkAction::make('merge')
+            ->label('Unir productos repetidos')
+            ->icon(Heroicon::OutlinedArrowsPointingIn)
+            ->color('primary')
+            ->visible(fn () => ($user = auth()->user()) instanceof User && $user->can('products.update') && $user->can('products.delete'))
+            ->modalHeading('Unir productos repetidos')
+            ->modalDescription('El cliente verá un solo producto. Por dentro quedan todos los proveedores y se le compra al más barato que tenga existencias; si se agota, sigue con el siguiente. Los demás quedan archivados y su enlace lleva al que queda.')
+            ->modalSubmitActionLabel('Unir')
+            ->schema(fn (Collection $records) => [
+                Radio::make('target')->label('¿Cuál producto queda en la tienda?')->required()
+                    ->options(fn () => $records->whereInstanceOf(Product::class)->mapWithKeys(fn (Product $product) => [$product->id => self::mergeOptionLabel($product)])->all())
+                    ->default(fn () => ($records->whereInstanceOf(Product::class)->firstWhere('status', ProductStatus::Published) ?? $records->first())?->getKey()),
+            ])
+            ->action(function (Collection $records, array $data): void {
+                $products = $records->whereInstanceOf(Product::class);
+
+                if ($products->count() < 2) {
+                    Notification::make()->warning()->title('Selecciona al menos dos productos para unirlos.')->send();
+
+                    return;
+                }
+
+                $target = $products->firstWhere('id', (int) $data['target']);
+
+                try {
+                    $result = app(MergeProducts::class)->handle($target, $products, self::user());
+                } catch (CatalogRuleException $exception) {
+                    Notification::make()->danger()->title($exception->getMessage())->send();
+
+                    return;
+                }
+
+                Notification::make()->success()
+                    ->title($result['products'] === 1 ? '1 producto unido' : "{$result['products']} productos unidos")
+                    ->body("Quedó «{$target->name}» con {$result['offers']} ".($result['offers'] === 1 ? 'oferta' : 'ofertas').' de proveedor más y '.$result['images'].' '.($result['images'] === 1 ? 'foto' : 'fotos').'.')
+                    ->send();
+            })
+            ->deselectRecordsAfterCompletion();
+    }
+
+    private static function mergeOptionLabel(Product $product): string
+    {
+        $product->loadMissing('defaultVariant.offers.supplier');
+        $suppliers = $product->defaultVariant?->offers->where('is_active', true)->map(fn ($offer) => $offer->supplier->short_code ?? $offer->supplier->name)->filter()->unique()->implode(', ');
+        $price = $product->defaultVariant?->price;
+
+        return collect([
+            $product->code,
+            $product->name,
+            $suppliers !== '' && $suppliers !== null ? $suppliers : null,
+            $price !== null ? '$'.number_format($price, 0, ',', '.') : 'sin precio',
+            $product->status->getLabel(),
+        ])->filter()->implode(' · ');
     }
 
     /** Hasta cuántos productos se aplican al instante; más que eso va a segundo plano. */

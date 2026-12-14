@@ -52,6 +52,9 @@ class ListProducts extends ListRecords
         $costPending = fn (Builder $query) => $query->whereHas('defaultVariant.offers', fn (Builder $offer) => $offer->where('is_active', true)->where('cost_pending', true))
             ->whereDoesntHave('defaultVariant.offers', fn (Builder $offer) => $offer->where('is_active', true)->where('cost_pending', false));
 
+        // Productos con la misma referencia (D-35): selecciónalos y usa «Unir productos repetidos».
+        $duplicates = fn (Builder $query) => $query->whereNull('merged_into_id')->whereNotIn('status', [ProductStatus::Archived->value, ProductStatus::Rejected->value])->whereRaw('lower(products.reference) in ('.Product::DUPLICATE_REFERENCES_SQL.')');
+
         return [
             'all' => Tab::make('Todos'),
             'published' => Tab::make('Publicados')->modifyQueryUsing(fn (Builder $query) => $query->where('status', ProductStatus::Published->value)),
@@ -59,6 +62,9 @@ class ListProducts extends ListRecords
             'without_category' => Tab::make('Sin categoría')->modifyQueryUsing($withoutCategory)->badge($count($withoutCategory))->badgeColor('warning'),
             'without_price' => Tab::make('Sin precio')->modifyQueryUsing($withoutPrice)->badge($count($withoutPrice))->badgeColor('danger'),
             'cost_pending' => Tab::make('Costo pendiente')->modifyQueryUsing($costPending)->badge($count($costPending))->badgeColor('warning'),
+            'duplicates' => Tab::make('Repetidos')->icon(Heroicon::OutlinedSquare2Stack)
+                ->modifyQueryUsing(fn (Builder $query) => $duplicates($query)->reorder()->orderByRaw('lower(products.reference)')->orderBy('products.id'))
+                ->badge($count($duplicates))->badgeColor('warning'),
         ];
     }
 }

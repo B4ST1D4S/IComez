@@ -8,6 +8,7 @@ use App\Models\Supplier;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\TextInputColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
@@ -27,6 +28,18 @@ class SuppliersTable
                     ->description(fn (Supplier $record) => $record->primaryContact === null ? null : ($record->primaryContact->whatsapp ?? $record->primaryContact->phone)),
                 TextColumn::make('city')->label('Ciudad')->searchable()->toggleable(),
                 TextColumn::make('payment_terms')->label('Pago')->badge()->toggleable(),
+                // Prioridad editable en la fila: desempata a igual costo entre proveedores del mismo producto (D-35).
+                TextInputColumn::make('priority')->label('Prioridad')->type('number')->placeholder('—')->width('6rem')
+                    ->rules(['nullable', 'integer', 'min:1', 'max:999'])
+                    ->disabled(fn () => ! (auth()->user()?->can('suppliers.update') ?? false))
+                    ->tooltip('Desempata cuando varios proveedores tienen el mismo costo: 1 primero. Siempre gana el más barato con existencias.')
+                    ->updateStateUsing(function (Supplier $record, mixed $state): ?int {
+                        abort_unless(auth()->user()?->can('suppliers.update') ?? false, 403);
+                        $record->update(['priority' => filled($state) ? (int) $state : null]);
+
+                        return $record->priority;
+                    })
+                    ->sortable(),
                 TextColumn::make('offers_count')->label('Ofertas')->numeric()->sortable()->alignEnd(),
                 TextColumn::make('status')->label('Estado')->badge()->sortable(),
             ])

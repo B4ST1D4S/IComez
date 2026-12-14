@@ -48,6 +48,8 @@ use Illuminate\Support\Facades\Storage;
  * @property ?array<int, array{label: string, value: string}> $specifications
  * @property ?Carbon $published_at
  * @property ?Carbon $auto_paused_at Agotado automático por el proveedor (ADR-018)
+ * @property ?int $merged_into_id Producto al que se unió este repetido (D-35)
+ * @property-read ?Product $mergedInto
  * @property-read Organization $organization
  * @property-read ?Category $category
  * @property-read ?Brand $brand
@@ -63,6 +65,14 @@ class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
     use Auditable, BelongsToOrganization, HasFactory, HasVisibleCode, SoftDeletes;
+
+    /**
+     * Referencias (en minúscula) que se repiten en productos vigentes de la organización (D-35).
+     * Subconsulta para «lower(reference) in (...)»; la organización la filtra el alcance global.
+     */
+    public const DUPLICATE_REFERENCES_SQL = 'select lower(d.reference) from products d where d.organization_id = products.organization_id'
+        ." and d.deleted_at is null and d.merged_into_id is null and d.status not in ('archived', 'rejected')"
+        ." and coalesce(trim(d.reference), '') <> '' group by lower(d.reference) having count(*) > 1";
 
     public static function codePrefix(): string
     {
@@ -107,6 +117,12 @@ class Product extends Model
     public function brand(): BelongsTo
     {
         return $this->belongsTo(Brand::class);
+    }
+
+    /** @return BelongsTo<Product, $this> Producto al que se unió este repetido. */
+    public function mergedInto(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'merged_into_id');
     }
 
     /** @return HasMany<ProductVariant, $this> */

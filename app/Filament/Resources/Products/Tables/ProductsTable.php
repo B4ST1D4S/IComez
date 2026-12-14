@@ -121,6 +121,7 @@ class ProductsTable
                 ProductBulkActions::removePromotion(),
                 ProductBulkActions::marginTiers(),
                 ProductBulkActions::changeCategory(),
+                ProductBulkActions::merge(),
                 ProductBulkActions::exportSelected(),
                 SupplierPriceActions::requestPricesForProducts(),
             ])
@@ -222,13 +223,14 @@ class ProductsTable
 
     /**
      * Columna de la oferta de costo de la variante predeterminada, igual que costOffer():
-     * la preferida si está activa; si no, la activa con costo real más barata.
+     * primero las que permiten vender; luego la más barata, la prioridad del proveedor y la preferida.
      */
     private static function costOfferColumn(string $column): string
     {
         return "(select {$column} from supplier_offers so join product_variants pv on pv.id = so.product_variant_id join suppliers sup on sup.id = so.supplier_id"
             .' where pv.product_id = products.id and pv.is_default = true and so.is_active = true'
-            .' order by (so.id = pv.preferred_offer_id) desc nulls last, so.cost_pending asc, so.cost asc limit 1)';
+            ." order by (so.availability_status in ('reported_available', 'confirmed', 'pending_confirmation')) desc,"
+            .' so.cost_pending asc, so.cost asc, sup.priority asc nulls last, (so.id = pv.preferred_offer_id) desc nulls last limit 1)';
     }
 
     /** Ordena por una expresión SQL fija; los vacíos siempre al final. */

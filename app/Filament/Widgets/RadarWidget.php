@@ -100,13 +100,24 @@ class RadarWidget extends Widget
         }
 
         if ($user->can('products.view')) {
+            // Agotado en todos sus proveedores: si uno se agota pero otro tiene, se sigue vendiendo con ese (D-35).
             $outOfStock = Product::query()->where('status', ProductStatus::Published->value)
                 ->whereHas('defaultVariant', fn (Builder $variant) => $variant->where('own_stock', '<=', 0)
-                    ->whereHas('preferredOffer', fn (Builder $offer) => $offer->where('availability_status', AvailabilityStatus::OutOfStock->value)))
+                    ->whereHas('offers', fn (Builder $offer) => $offer->where('is_active', true)->where('availability_status', AvailabilityStatus::OutOfStock->value))
+                    ->whereDoesntHave('offers', fn (Builder $offer) => $offer->where('is_active', true)->where('availability_status', '!=', AvailabilityStatus::OutOfStock->value)))
                 ->count();
 
             if ($outOfStock > 0) {
                 $items[] = self::item('warning', 'heroicon-o-no-symbol', $outOfStock === 1 ? '1 producto publicado está agotado en el proveedor' : "{$outOfStock} productos publicados están agotados en el proveedor", 'Siguen en la tienda. Pausa esos productos o busca otro proveedor para no vender lo que no hay.', ProductResource::getUrl('index', ['tab' => 'published']), 'Ver productos');
+            }
+
+            $repeated = Product::query()->whereNull('merged_into_id')
+                ->whereNotIn('status', [ProductStatus::Archived->value, ProductStatus::Rejected->value])
+                ->whereRaw('lower(products.reference) in ('.Product::DUPLICATE_REFERENCES_SQL.')')
+                ->count();
+
+            if ($repeated > 0 && $user->can('products.update')) {
+                $items[] = self::item('warning', 'heroicon-o-square-2-stack', "{$repeated} productos tienen la referencia repetida", 'Es el mismo producto de distintos proveedores y el cliente lo ve dos veces. Selecciónalos y toca «Unir productos repetidos».', ProductResource::getUrl('index', ['tab' => 'duplicates']), 'Unir');
             }
 
             $withoutCategory = Product::query()->whereNull('category_id')->where('status', '!=', ProductStatus::Archived->value)->count();

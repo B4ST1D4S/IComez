@@ -32,9 +32,10 @@ use Illuminate\Support\Carbon;
  * @property ?Carbon $catalog_access_authorized_at
  * @property string $stock_confirmation_mode catalog | ask | api (ADR-018)
  * @property string $stock_question_channel link | whatsapp | none (ADR-018)
+ * @property ?int $priority Orden de compra entre proveedores del mismo producto (1 = primero)
  */
 #[Fillable([
-    'stock_confirmation_mode', 'stock_question_channel', 'short_code',
+    'stock_confirmation_mode', 'stock_question_channel', 'short_code', 'priority',
     'name', 'legal_name', 'tax_id', 'supplier_type', 'status', 'city', 'address', 'catalog_url',
     'catalog_access_authorized_at', 'payment_terms', 'credit_days', 'delivery_modes',
     'preparation_days', 'dispatch_days', 'warranty_policy', 'return_policy', 'notes',
@@ -80,6 +81,7 @@ class Supplier extends Model
             'payment_terms' => PaymentTerms::class,
             'delivery_modes' => 'array',
             'catalog_access_authorized_at' => 'datetime',
+            'priority' => 'integer',
         ];
     }
 

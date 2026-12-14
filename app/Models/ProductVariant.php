@@ -120,25 +120,33 @@ class ProductVariant extends Model
     }
 
     /**
-     * Oferta que define el costo: la preferida si está activa; si no, la más barata
-     * activa que permita vender.
+     * Oferta que define el costo y a quién se le compra (D-35). Entre las ofertas activas
+     * que permiten vender gana la de menor costo: así el cliente recibe el mejor precio,
+     * sin importar la prioridad. Una oferta con costo pendiente nunca le gana a una con costo.
+     * A igual costo desempata la prioridad del proveedor (1 primero; sin prioridad, al final)
+     * y después la oferta preferida del producto.
+     * Si la elegida se agota, sigue la siguiente que tenga existencias.
+     * Si ninguna tiene, se usa el mismo orden entre las activas para mostrar el costo.
      */
     public function costOffer(): ?SupplierOffer
     {
         $offers = $this->relationLoaded('offers') ? $this->offers : $this->offers()->get();
         $active = $offers->where('is_active', true);
 
-        $preferred = $active->firstWhere('id', $this->preferred_offer_id);
-
-        if ($preferred !== null) {
-            return $preferred;
+        if ($active->isEmpty()) {
+            return null;
         }
 
-        return $active
-            ->filter(fn (SupplierOffer $offer) => $offer->availability_status->allowsSelling())
-            // Una oferta con costo pendiente (en 0) no puede ganarle a una con costo real.
-            ->sortBy(fn (SupplierOffer $offer) => [$offer->cost_pending ? 1 : 0, $offer->unitCostWithoutTax()])
-            ->first();
+        $active->loadMissing('supplier');
+
+        $ordered = $active->sortBy(fn (SupplierOffer $offer) => [
+            $offer->cost_pending ? 1 : 0,
+            $offer->unitCostWithoutTax(),
+            $offer->supplier->priority ?? PHP_INT_MAX,
+            $offer->id === $this->preferred_offer_id ? 0 : 1,
+        ]);
+
+        return $ordered->first(fn (SupplierOffer $offer) => $offer->availability_status->allowsSelling()) ?? $ordered->first();
     }
 
     /** Se puede vender: stock propio libre o al menos una oferta activa que lo permita. */

@@ -53,6 +53,9 @@ class SupplierForm
                     ->columnSpan(1)
                     ->schema([
                         Select::make('status')->label('Estado')->options(SupplierStatus::class)->default(SupplierStatus::Active)->required()->native(false),
+                        TextInput::make('priority')->label('Prioridad de compra')->numeric()->integer()->minValue(1)->maxValue(999)
+                            ->placeholder('Sin prioridad')
+                            ->helperText('Si un producto lo tienen varios proveedores, siempre se usa el más barato con existencias (mejor precio para el cliente). Si cuestan lo mismo, gana el de mejor prioridad: 1 primero. Vacío = después de los que tienen prioridad.'),
                         TextInput::make('catalog_url')->label('Catálogo en línea')->url()->maxLength(255)
                             ->helperText('Solo referencia. Leerlo automáticamente exige autorización escrita.'),
                         DateTimePicker::make('catalog_access_authorized_at')->label('Autorizó leer su catálogo el')

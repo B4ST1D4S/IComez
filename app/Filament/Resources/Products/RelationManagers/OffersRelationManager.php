@@ -88,7 +88,13 @@ class OffersRelationManager extends RelationManager
                 TextColumn::make('availability_status')->label('Disponibilidad')->badge()
                     ->description(fn (SupplierOffer $record) => $record->availability_updated_at?->diffForHumans()),
                 TextColumn::make('reported_quantity')->label('Cant.')->numeric()->alignEnd()->placeholder('—'),
+                TextColumn::make('supplier.priority')->label('Prioridad')->alignCenter()->placeholder('—')
+                    ->tooltip('Se define en el proveedor. Desempata a igual costo: 1 primero.'),
+                // A quién se le compra hoy: el más barato con existencias; a igual costo, la prioridad (D-35).
+                IconColumn::make('in_use')->label('Se compra aquí')->boolean()->trueIcon(Heroicon::CheckBadge)->trueColor('success')->falseIcon(Heroicon::OutlinedMinus)->falseColor('gray')
+                    ->state(fn (SupplierOffer $record) => $record->variant->costOffer()?->id === $record->id),
                 IconColumn::make('preferred')->label('Preferida')->boolean()
+                    ->tooltip('Desempata cuando el costo y la prioridad son iguales.')
                     ->state(fn (SupplierOffer $record) => $record->variant->preferred_offer_id === $record->id),
                 IconColumn::make('is_active')->label('Activa')->boolean(),
             ])
