@@ -86,10 +86,10 @@
                     <div>
                         <p class="font-mono text-sm text-ink-500">{{ $guide->code }} · Pedido {{ $guide->order->code }}</p>
                         <p class="mt-0.5 font-display text-lg font-semibold">{{ $guide->customer_name }} · {{ $guide->city }}</p>
-                        <p class="text-xs text-ink-500">{{ $guide->payment_method->getLabel() }} · {{ $guide->created_at->timezone('America/Bogota')->format('d/m/Y g:i a') }}
-                            · <a href="{{ $token ? route('supplier.dispatches.print', [$token, $guide->id]) : route('dispatches.print', $guide->id) }}" target="_blank" rel="noopener" class="font-medium text-volt-600 underline">Imprimir guía</a></p>
+                        <p class="text-xs text-ink-500">{{ $guide->payment_method->getLabel() }} · {{ $guide->created_at->timezone('America/Bogota')->format('d/m/Y g:i a') }}</p>
                     </div>
                     </div>
+                    <div class="flex flex-col items-end gap-2">
                     <span @class([
                         'rounded-full px-3 py-1 text-xs font-semibold',
                         'bg-amber-100 text-amber-800' => in_array($guide->status->value, ['pending', 'incident']),
@@ -98,6 +98,27 @@
                         'bg-rose-100 text-rose-800' => in_array($guide->status->value, ['returned', 'rejected']),
                         'bg-ink-100 text-ink-600' => $guide->status->value === 'cancelled',
                     ])>{{ $guide->status->getLabel() }}@if ($guide->settled_at) · pago confirmado por IComez @elseif ($guide->payment_reported_at) · pago reportado, IComez confirmando @endif</span>
+                    {{-- Atajos a un toque (D-43): imprimir, llamar, WhatsApp y mapa, siempre a la vista. --}}
+                    <div class="flex flex-wrap justify-end gap-1.5">
+                        <a href="{{ $token ? route('supplier.dispatches.print', [$token, $guide->id]) : route('dispatches.print', $guide->id) }}" target="_blank" rel="noopener"
+                           class="inline-flex h-10 items-center gap-2 rounded-xl bg-volt-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-volt-700" title="Imprimir guía">
+                            <x-heroicon-o-printer class="size-5"/> Imprimir
+                        </a>
+                        <a href="tel:{{ $localPhone($guide->customer_phone) }}" class="inline-flex size-10 items-center justify-center rounded-xl border border-ink-200 text-ink-700 transition hover:bg-ink-50" title="Llamar al cliente" aria-label="Llamar al cliente">
+                            <x-heroicon-o-phone class="size-5"/>
+                        </a>
+                        @if ($wa = \App\Support\WhatsApp::link($guide->customer_phone, 'Hola '.$guide->customer_name.', te escribimos por tu pedido de '.$guide->company_name.'.'))
+                            <a href="{{ $wa }}" target="_blank" rel="noopener" class="inline-flex size-10 items-center justify-center rounded-xl border border-ink-200 text-emerald-600 transition hover:bg-emerald-50" title="WhatsApp al cliente" aria-label="WhatsApp al cliente">
+                                <x-heroicon-o-chat-bubble-left-right class="size-5"/>
+                            </a>
+                        @endif
+                        @if ($mapUrl = $guide->order->deliveryMapUrl())
+                            <a href="{{ $mapUrl }}" target="_blank" rel="noopener" class="inline-flex size-10 items-center justify-center rounded-xl border border-ink-200 text-sky-600 transition hover:bg-sky-50" title="Ver ubicación" aria-label="Ver ubicación">
+                                <x-heroicon-o-map-pin class="size-5"/>
+                            </a>
+                        @endif
+                    </div>
+                    </div>
                 </header>
                 @if ($guide->payment_report_note)
                     <p class="mt-2 text-sm text-ink-600">Tu observación del pago: {{ $guide->payment_report_note }} ({{ $guide->payment_reported_at?->timezone('America/Bogota')->format('d/m/Y g:i a') }})</p>
