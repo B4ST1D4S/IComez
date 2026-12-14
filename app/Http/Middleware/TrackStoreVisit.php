@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Domain\Sellers\SellerReferrals;
+use App\Models\StoreEntry;
 use App\Models\User;
 use App\Support\CurrentOrganization;
 use Closure;
@@ -14,8 +15,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Cuenta las visitas a la tienda y guarda el enlace del vendedor (ADR-017).
- * - Una visita por visitante, página y día. La huella es diaria y anónima: no se
- *   guardan IP, sesión ni datos personales, y no se puede seguir a nadie entre días.
+ * - store_visits: una fila por visitante, página y día (visitantes únicos y páginas por producto).
+ * - store_entries: cada entrada a la tienda es una visita; si vuelve tras 30 minutos sin
+ *   actividad cuenta otra. Así 3 entradas en el día suman 3.
+ * La huella es diaria y anónima: no se guardan IP, sesión ni datos personales.
  * - No cuenta robots, ni al personal, ni a vendedores/proveedores/mensajeros con sesión.
  * - ?ref=código deja la atribución del vendedor por los días configurados.
  */
@@ -29,6 +32,9 @@ class TrackStoreVisit
         'store.product' => 'product',
         'store.checkout' => 'checkout',
     ];
+
+    /** Clave de sesión con la visita en curso. */
+    private const ENTRY_KEY = 'store_entry';
 
     private const BOTS = '/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|preview|headless|lighthouse|curl|wget|python|monitor/i';
 
@@ -87,19 +93,71 @@ class TrackStoreVisit
         $sellerId = $sellerFromLink ?? $this->referrals->findSeller($request->cookie(SellerReferrals::COOKIE))?->id;
         $source = $request->query('utm_source');
         $referrer = parse_url((string) $request->headers->get('referer'), PHP_URL_HOST);
+        $source = Str::limit(is_string($source) && $source !== '' ? $source : ($referrer !== $request->getHost() ? (string) $referrer : ''), 60, '') ?: null;
+        $path = Str::limit('/'.ltrim($request->path(), '/'), 190, '');
+        $isMobile = preg_match('/Mobile|Android|iPhone/i', $agent) === 1;
+        $hash = $this->visitorHash($request);
 
         DB::table('store_visits')->insertOrIgnore([
             'organization_id' => $organizationId,
             'visited_on' => now('America/Bogota')->toDateString(),
-            'visitor_hash' => $this->visitorHash($request),
+            'visitor_hash' => $hash,
             'page_type' => $pageType,
-            'path' => Str::limit('/'.ltrim($request->path(), '/'), 190, ''),
+            'path' => $path,
             'product_id' => $request->attributes->get('visit_product_id'),
             'seller_id' => $sellerId,
-            'source' => Str::limit(is_string($source) && $source !== '' ? $source : ($referrer !== $request->getHost() ? (string) $referrer : ''), 60, '') ?: null,
-            'is_mobile' => preg_match('/Mobile|Android|iPhone/i', $agent) === 1,
+            'source' => $source,
+            'is_mobile' => $isMobile,
             'created_at' => now(),
         ]);
+
+        $this->recordEntry($request, $organizationId, $hash, $path, $sellerId, $source, $isMobile);
+    }
+
+    /**
+     * Cuenta la entrada: si la última página fue hace menos de 30 minutos suma a la misma
+     * visita; si no, abre una nueva. La sesión solo guarda el número de la visita en curso.
+     */
+    private function recordEntry(Request $request, int $organizationId, string $hash, string $path, ?int $sellerId, ?string $source, bool $isMobile): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+
+        $session = $request->session();
+        $current = $session->get(self::ENTRY_KEY);
+        $now = now();
+
+        if (is_array($current) && isset($current['id'], $current['org'], $current['at'])
+            && $current['org'] === $organizationId
+            && $now->getTimestamp() - (int) $current['at'] < StoreEntry::IDLE_MINUTES * 60) {
+            $updated = DB::table('store_entries')->where('id', $current['id'])->update(array_filter([
+                'pages' => DB::raw('pages + 1'),
+                'last_seen_at' => $now,
+                'seller_id' => $sellerId,
+            ], fn ($value) => $value !== null));
+
+            if ($updated > 0) {
+                $session->put(self::ENTRY_KEY, ['id' => $current['id'], 'org' => $organizationId, 'at' => $now->getTimestamp()]);
+
+                return;
+            }
+        }
+
+        $id = DB::table('store_entries')->insertGetId([
+            'organization_id' => $organizationId,
+            'visited_on' => now('America/Bogota')->toDateString(),
+            'visitor_hash' => $hash,
+            'landing_path' => $path,
+            'pages' => 1,
+            'seller_id' => $sellerId,
+            'source' => $source,
+            'is_mobile' => $isMobile,
+            'started_at' => $now,
+            'last_seen_at' => $now,
+        ]);
+
+        $session->put(self::ENTRY_KEY, ['id' => $id, 'org' => $organizationId, 'at' => $now->getTimestamp()]);
     }
 
     /** Huella del día: cambia cada día y no se puede revertir a la sesión ni a la persona. */

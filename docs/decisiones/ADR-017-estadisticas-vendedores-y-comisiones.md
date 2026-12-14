@@ -78,3 +78,19 @@ Límites conocidos: el stock propio usa el costo de la oferta vigente, no el de 
 - **Base:** se conserva; opcionalmente se pasa a la base actual de Configuración comercial.
 - **Vista previa:** antes de confirmar muestra cuántas cambian y el total antes → después.
 - **Al confirmar:** cada comisión cambiada guarda una nota («Recalculada el … por …: sin % → 15 %») que se ve al pasar el cursor por su estado, y queda en la auditoría. Si nada cambia, no se escribe nada.
+
+## Visitas por entrada y detalle (2026-12-13)
+
+El usuario pidió que cada entrada a la tienda cuente: si alguien entra 3 veces en el día son 3 visitas, no 1.
+- **Nueva tabla `store_entries`:** una fila por entrada. Si la última página fue hace menos de 30 minutos, se suma a la misma visita (`pages + 1`); si no, es una visita nueva. Es la regla de sesión de Google Analytics. La sesión solo guarda el número de la visita en curso. Sin IP ni datos personales, con la misma huella diaria y las mismas exclusiones (robots, personal, portales). Se borra a los 2 años.
+- **`store_visits` no cambia:** sigue sirviendo para los visitantes únicos y las visitas por producto.
+- **Historial:** la migración arma una entrada por visitante y día a partir de `store_visits`.
+- **Tarjeta «Visitas a la tienda»** (quien tiene `reports.view`): total de entradas de toda la tienda, visitantes distintos y páginas vistas reales. La conversión sigue siendo por cada 100 visitantes.
+- **«Ver detalle →»:** un clic en la tarjeta abre un panel lateral sin salir del inicio. Muestra:
+  - enlaces de vendedores frente a otras visitas;
+  - visitas, visitantes y pedidos por vendedor;
+  - otras visitas por origen: Directo, WhatsApp, Instagram, Facebook, TikTok, Google…;
+  - celular frente a computador;
+  - página de entrada;
+  - hora con más visitas.
+- **Correos de promoción:** las visitas son anónimas y no sirven para escribir a nadie. Enviar promociones exige autorización previa y expresa (Ley 1581 de 2012). Si se hace, debe ser con un formulario de suscripción con casilla de aceptación, no capturando datos sin que la persona lo sepa.

@@ -10,7 +10,9 @@ use Filament\Forms\Components\Select;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Pages\Dashboard\Concerns\HasFiltersForm;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Livewire\Attributes\On;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -52,6 +54,31 @@ class Dashboard extends BaseDashboard
         ];
     }
 
+    /** La tarjeta «Visitas a la tienda» abre este detalle sin salir del inicio. */
+    #[On('open-visits-detail')]
+    public function openVisitsDetail(): void
+    {
+        $this->mountAction('visitsDetail');
+    }
+
+    /** Detalle de visitas del periodo: vendedores, orígenes, dispositivos y páginas de entrada. */
+    public function visitsDetailAction(): Action
+    {
+        return Action::make('visitsDetail')
+            ->label('Detalle de visitas')
+            ->authorize(fn () => auth()->user()?->can('reports.view') ?? false)
+            ->modalHeading(fn () => 'Visitas a la tienda · '.Period::fromKey($this->filters['period'] ?? null)->label)
+            ->modalDescription('Cada entrada cuenta como una visita: si alguien vuelve después de 30 minutos, suma otra.')
+            ->modalIcon(Heroicon::OutlinedEye)
+            ->slideOver()
+            ->modalWidth(Width::TwoExtraLarge)
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Cerrar')
+            ->modalContent(fn () => view('filament.pages.visits-detail', [
+                'detail' => app(SalesAnalytics::class)->visitBreakdown(Period::fromKey($this->filters['period'] ?? null)),
+            ]));
+    }
+
     /** Informe del periodo en Excel: ventas por día, productos más vendidos y vendedores. */
     private function exportReport(): StreamedResponse
     {
@@ -64,7 +91,7 @@ class Dashboard extends BaseDashboard
 
         $rows = (function () use ($analytics, $period, $daily, $canSeeCosts) {
             foreach ($daily['dates'] as $index => $date) {
-                yield [$date, $daily['revenue'][$index], $daily['orders'][$index], $daily['visitors'][$index]];
+                yield [$date, $daily['revenue'][$index], $daily['orders'][$index], $daily['visits'][$index], $daily['visitors'][$index]];
             }
 
             yield [];
@@ -82,6 +109,6 @@ class Dashboard extends BaseDashboard
             }
         })();
 
-        return Spreadsheet::download('informe-'.str($period->label)->slug(), ['Fecha', 'Ventas concretadas', 'Pedidos recibidos', 'Visitantes'], $rows);
+        return Spreadsheet::download('informe-'.str($period->label)->slug(), ['Fecha', 'Ventas concretadas', 'Pedidos recibidos', 'Visitas', 'Visitantes'], $rows);
     }
 }

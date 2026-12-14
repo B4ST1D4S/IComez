@@ -25,6 +25,7 @@ use App\Filament\Widgets\SalesStatsOverview;
 use App\Models\Order;
 use App\Models\SellerCommission;
 use App\Models\ShippingZone;
+use App\Models\StoreEntry;
 use App\Models\StoreVisit;
 use App\Models\User;
 use App\Support\CurrentOrganization;
@@ -267,8 +268,58 @@ it('el inicio del panel muestra el Radar y las cifras a quien ve reportes', func
         ->assertSee('1 pedido espera confirmación');
     Livewire::test(SalesStatsOverview::class, ['pageFilters' => ['period' => '7d']])
         ->assertSee('Ventas concretadas')
-        ->assertSee('Utilidad bruta');
+        ->assertSee('Utilidad bruta')
+        ->assertSee('Visitas a la tienda')
+        ->assertSee('open-visits-detail');
     Livewire::test(Dashboard::class)->callAction('export')->assertFileDownloaded();
+    Livewire::test(Dashboard::class)->dispatch('open-visits-detail')->assertActionMounted('visitsDetail');
+});
+
+it('cada entrada a la tienda cuenta como visita: 3 entradas en el día suman 3', function () {
+    storeVisitor();
+    $this->travelTo(now('America/Bogota')->setTime(9, 0));
+    $browser = fn () => $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0)');
+
+    $browser()->get('/')->assertOk();
+    $this->travel(10)->minutes();
+    $browser()->get('/')->assertOk();
+    $this->travel(2)->hours();
+    $browser()->get('/')->assertOk();
+    $this->travel(5)->hours();
+    $browser()->get('/')->assertOk();
+
+    $entries = StoreEntry::query()->orderBy('id')->get();
+    $summary = app(SalesAnalytics::class)->summary(Period::fromKey('7d'));
+
+    expect($entries)->toHaveCount(3)
+        ->and($entries->first()->pages)->toBe(2)
+        ->and($summary['visits'])->toBe(3)
+        ->and($summary['page_views'])->toBe(4);
+});
+
+it('el detalle separa las visitas de los vendedores de las demás por origen', function () {
+    actingAsRole('admin');
+    $seller = sellerUser();
+
+    StoreEntry::factory()->count(3)->fromSeller($seller->id)->create(['is_mobile' => true]);
+    StoreEntry::factory()->create(['source' => 'l.instagram.com', 'landing_path' => '/producto/patin-rojo']);
+    StoreEntry::factory()->create(['source' => 'whatsapp']);
+    StoreEntry::factory()->create();
+
+    $detail = app(SalesAnalytics::class)->visitBreakdown(Period::fromKey('7d'));
+
+    expect($detail['visits'])->toBe(6)
+        ->and($detail['from_sellers'])->toBe(3)
+        ->and($detail['sellers'][0]['name'])->toBe('Camila Ríos')
+        ->and($detail['sellers'][0]['visits'])->toBe(3)
+        ->and(collect($detail['sources'])->pluck('visits', 'label')->all())->toMatchArray(['Instagram' => 1, 'WhatsApp' => 1])
+        ->and($detail['mobile'])->toBe(3)
+        ->and($detail['desktop'])->toBe(3)
+        ->and(collect($detail['landings'])->pluck('label'))->toContain('Página de un producto');
+
+    $html = view('filament.pages.visits-detail', ['detail' => $detail])->render();
+
+    expect($html)->toContain('Camila Ríos')->toContain('Instagram')->toContain('Enlaces de vendedores');
 });
 
 it('quien no tiene reportes no ve las estadísticas', function () {

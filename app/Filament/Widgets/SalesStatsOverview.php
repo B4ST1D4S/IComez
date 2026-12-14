@@ -38,8 +38,17 @@ class SalesStatsOverview extends StatsOverviewWidget
                 ->icon(Heroicon::OutlinedBanknotes),
             $this->stat('Pedidos recibidos', number_format($now['placed'], 0, ',', '.'), $now['placed'], $before['placed'], 'por '.self::cop($now['placed_value']).($now['cancelled'] > 0 ? " · {$now['cancelled']} cancelados" : ''), $daily['orders'])
                 ->icon(Heroicon::OutlinedShoppingBag),
-            $this->stat('Visitantes', number_format($now['visitors'], 0, ',', '.'), $now['visitors'], $before['visitors'], number_format($now['page_views'], 0, ',', '.').' páginas vistas', $daily['visitors'])
-                ->icon(Heroicon::OutlinedEye),
+            // Cada entrada a la tienda cuenta; con un clic abre el detalle por vendedor y origen.
+            $this->stat('Visitas a la tienda', number_format($now['visits'], 0, ',', '.'), $now['visits'], $before['visits'], number_format($now['visitors'], 0, ',', '.').' visitantes · '.number_format($now['page_views'], 0, ',', '.').' páginas vistas', $daily['visits'])
+                ->icon(Heroicon::OutlinedEye)
+                ->extraAttributes([
+                    'class' => 'icz-stat-detail',
+                    'role' => 'button',
+                    'tabindex' => '0',
+                    'title' => 'Ver el detalle de las visitas',
+                    'x-on:click' => "\$dispatch('open-visits-detail')",
+                    'x-on:keydown.enter' => "\$dispatch('open-visits-detail')",
+                ]),
             Stat::make('Conversión', $now['conversion'] !== null ? str_replace('.', ',', $now['conversion']).' %' : '—')
                 ->description('pedidos web por cada 100 visitantes')
                 ->icon(Heroicon::OutlinedCursorArrowRays),

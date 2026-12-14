@@ -13,13 +13,14 @@ use Illuminate\Support\Facades\DB;
  * Estadísticas de ventas, visitas, clientes, productos y vendedores (ADR-017).
  * - Venta concretada = pedido «Completado» (entregado y pagado), por su fecha de cierre.
  * - Pedido recibido = cualquier pedido creado en el periodo, menos los cancelados.
+ * - Visita = cada entrada a la tienda (tras 30 minutos sin actividad, la siguiente es otra).
  * - Visitante = visitante único por día (la huella anónima cambia cada día).
  * La utilidad bruta (precio sin IVA − costo) solo se muestra con offers.view_costs.
  */
 class SalesAnalytics
 {
     /**
-     * @return array{revenue: int, completed: int, placed: int, placed_value: int, average_ticket: int, cancelled: int, visitors: int, page_views: int, conversion: ?string, new_customers: int, customers: int, gross_profit: int, commissions_due: int}
+     * @return array{revenue: int, completed: int, placed: int, placed_value: int, average_ticket: int, cancelled: int, visits: int, visitors: int, page_views: int, conversion: ?string, new_customers: int, customers: int, gross_profit: int, commissions_due: int}
      */
     public function summary(Period $period, ?int $sellerId = null): array
     {
@@ -52,8 +53,9 @@ class SalesAnalytics
             'placed_value' => (int) (clone $placed)->where('status', '!=', OrderStatus::Cancelled->value)->sum('total'),
             'average_ticket' => $completedCount > 0 ? intdiv($revenue, $completedCount) : 0,
             'cancelled' => (int) (clone $placed)->where('status', OrderStatus::Cancelled->value)->count(),
+            'visits' => (int) $this->entries($period, $sellerId)->count(),
             'visitors' => $visitors,
-            'page_views' => (int) (clone $visits)->count(),
+            'page_views' => (int) $this->entries($period, $sellerId)->sum('pages'),
             'conversion' => $visitors > 0 ? bcdiv(bcmul((string) $webOrders, '100', 4), (string) $visitors, 1) : null,
             'new_customers' => (int) DB::table('customers')->where('organization_id', $this->organizationId())
                 ->whereBetween('created_at', [$period->utcFrom(), $period->utcTo()])->count(),
@@ -66,9 +68,9 @@ class SalesAnalytics
     }
 
     /**
-     * Serie diaria: ventas concretadas ($), pedidos recibidos y visitantes.
+     * Serie diaria: ventas concretadas ($), pedidos recibidos, visitas y visitantes.
      *
-     * @return array{dates: list<string>, revenue: list<int>, orders: list<int>, visitors: list<int>}
+     * @return array{dates: list<string>, revenue: list<int>, orders: list<int>, visits: list<int>, visitors: list<int>}
      */
     public function daily(Period $period, ?int $sellerId = null): array
     {
@@ -90,12 +92,17 @@ class SalesAnalytics
             ->selectRaw('visited_on as day, count(distinct visitor_hash) as value')
             ->groupBy('visited_on')->pluck('value', 'day');
 
+        $visits = $this->entries($period, $sellerId)
+            ->selectRaw('visited_on as day, count(*) as value')
+            ->groupBy('visited_on')->pluck('value', 'day');
+
         $dates = $period->dates();
 
         return [
             'dates' => $dates,
             'revenue' => array_map(fn (string $date) => (int) ($revenue[$date] ?? 0), $dates),
             'orders' => array_map(fn (string $date) => (int) ($orders[$date] ?? 0), $dates),
+            'visits' => array_map(fn (string $date) => (int) ($visits[$date] ?? 0), $dates),
             'visitors' => array_map(fn (string $date) => (int) ($visitors[$date] ?? 0), $dates),
         ];
     }
@@ -221,6 +228,101 @@ class SalesAnalytics
     }
 
     /**
+     * Detalle de las visitas del periodo: de qué vendedor u origen llegan, desde qué
+     * dispositivo, por qué página entran y a qué hora hay más movimiento.
+     *
+     * @return array{visits: int, visitors: int, pages: int, pages_per_visit: string, from_sellers: int, sellers: list<array{name: string, code: ?string, visits: int, visitors: int, orders: int}>, sources: list<array{label: string, visits: int}>, mobile: int, desktop: int, landings: list<array{label: string, visits: int}>, peak_hour: ?int}
+     */
+    public function visitBreakdown(Period $period): array
+    {
+        $entries = $this->entries($period, null);
+        $visits = (int) (clone $entries)->count();
+        $pages = (int) (clone $entries)->sum('pages');
+
+        $bySeller = (clone $entries)->whereNotNull('seller_id')
+            ->selectRaw('seller_id, count(*) as visits, count(distinct (visited_on, visitor_hash)) as visitors')
+            ->groupBy('seller_id')->get()->keyBy('seller_id');
+
+        $orders = $this->orders(null)->whereIn('seller_id', $bySeller->keys()->all())
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->whereBetween('placed_at', [$period->utcFrom(), $period->utcTo()])
+            ->selectRaw('seller_id, count(*) as value')->groupBy('seller_id')->pluck('value', 'seller_id');
+
+        $sellers = DB::table('users')->whereIn('id', $bySeller->keys()->all())->get(['id', 'name', 'referral_code'])
+            ->map(fn (object $seller) => [
+                'name' => (string) $seller->name,
+                'code' => $seller->referral_code,
+                'visits' => (int) $bySeller[$seller->id]->visits,
+                'visitors' => (int) $bySeller[$seller->id]->visitors,
+                'orders' => (int) ($orders[$seller->id] ?? 0),
+            ])->sortByDesc('visits')->values()->all();
+
+        $sources = [];
+
+        foreach ((clone $entries)->whereNull('seller_id')->selectRaw('source, count(*) as value')->groupBy('source')->get() as $row) {
+            $label = self::sourceLabel($row->source);
+            $sources[$label] = ($sources[$label] ?? 0) + (int) $row->value;
+        }
+
+        arsort($sources);
+
+        $mobile = (int) (clone $entries)->where('is_mobile', true)->count();
+
+        $landings = [];
+
+        foreach ((clone $entries)->selectRaw('landing_path, count(*) as value')->groupBy('landing_path')->get() as $row) {
+            $label = self::landingLabel((string) $row->landing_path);
+            $landings[$label] = ($landings[$label] ?? 0) + (int) $row->value;
+        }
+
+        arsort($landings);
+
+        $hour = (clone $entries)->selectRaw('extract(hour from '.Period::local('started_at').') as hour, count(*) as value')
+            ->groupBy('hour')->orderByDesc('value')->first();
+
+        return [
+            'visits' => $visits,
+            'visitors' => (int) (clone $entries)->count(DB::raw('distinct (visited_on, visitor_hash)')),
+            'pages' => $pages,
+            'pages_per_visit' => $visits > 0 ? bcdiv((string) $pages, (string) $visits, 1) : '0.0',
+            'from_sellers' => (int) $bySeller->sum('visits'),
+            'sellers' => $sellers,
+            'sources' => array_map(fn (string $label, int $count) => ['label' => $label, 'visits' => $count], array_keys($sources), $sources),
+            'mobile' => $mobile,
+            'desktop' => $visits - $mobile,
+            'landings' => array_slice(array_map(fn (string $label, int $count) => ['label' => $label, 'visits' => $count], array_keys($landings), $landings), 0, 6),
+            'peak_hour' => $hour !== null ? (int) $hour->hour : null,
+        ];
+    }
+
+    /** Nombre amable del origen: dominio o utm_source agrupado en las redes conocidas. */
+    public static function sourceLabel(?string $source): string
+    {
+        $value = strtolower(trim((string) $source));
+
+        return match (true) {
+            $value === '' => 'Directo (escribieron la dirección o enlace guardado)',
+            str_contains($value, 'whatsapp') || str_contains($value, 'wa.me') => 'WhatsApp',
+            str_contains($value, 'instagram') => 'Instagram',
+            str_contains($value, 'facebook') || str_contains($value, 'fb.') || $value === 'fb' => 'Facebook',
+            str_contains($value, 'tiktok') => 'TikTok',
+            str_contains($value, 'google') => 'Google',
+            str_contains($value, 'bing') || str_contains($value, 'yahoo') => 'Otros buscadores',
+            default => $value,
+        };
+    }
+
+    /** Tipo de página por la que entraron. */
+    public static function landingLabel(string $path): string
+    {
+        return match (true) {
+            $path === '/' => 'Inicio',
+            str_starts_with($path, '/producto/') => 'Página de un producto',
+            default => $path,
+        };
+    }
+
+    /**
      * Pedidos no cancelados por canal de venta.
      *
      * @return array<string, int> etiqueta del canal => pedidos
@@ -280,6 +382,14 @@ class SalesAnalytics
     private function visits(Period $period, ?int $sellerId): Builder
     {
         return DB::table('store_visits')
+            ->where('organization_id', $this->organizationId())
+            ->when($sellerId !== null, fn (Builder $query) => $query->where('seller_id', $sellerId))
+            ->whereBetween('visited_on', [$period->from->toDateString(), $period->to->subDay()->toDateString()]);
+    }
+
+    private function entries(Period $period, ?int $sellerId): Builder
+    {
+        return DB::table('store_entries')
             ->where('organization_id', $this->organizationId())
             ->when($sellerId !== null, fn (Builder $query) => $query->where('seller_id', $sellerId))
             ->whereBetween('visited_on', [$period->from->toDateString(), $period->to->subDay()->toDateString()]);
