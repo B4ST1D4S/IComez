@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ChristmasPalette;
 use App\Enums\CommissionBasis;
 use App\Enums\PriceRounding;
 use App\Enums\StorePalette;
@@ -33,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $other_cost_percent
  * @property ?int $availability_stale_days
  * @property StorePalette $store_palette
+ * @property ChristmasPalette $christmas_palette Colores del estilo Navidad (D-48)
  * @property StoreTheme $store_theme
  * @property ?array<string, mixed> $social_settings Botones sociales y «Descubre» (ADR-020)
  * @property ?list<string> $allowed_palettes
@@ -55,7 +57,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'name', 'slug', 'legal_name', 'tax_id', 'email', 'whatsapp_number', 'city', 'address',
     'is_vat_responsible', 'price_rounding', 'payment_fee_percent', 'payment_fee_fixed',
-    'packaging_cost', 'other_cost_percent', 'availability_stale_days', 'store_palette', 'allowed_palettes', 'default_commission_rate', 'commission_basis', 'referral_days', 'auto_reprice_on_cost_increase', 'auto_pause_out_of_stock',
+    'packaging_cost', 'other_cost_percent', 'availability_stale_days', 'store_palette', 'christmas_palette', 'allowed_palettes', 'default_commission_rate', 'commission_basis', 'referral_days', 'auto_reprice_on_cost_increase', 'auto_pause_out_of_stock',
     'supplier_confirmation_hours', 'bank_name', 'bank_account_type', 'bank_account_number', 'bank_account_holder', 'bank_account_document', 'nequi_number', 'bre_b_key', 'season_category_id',
     'payment_options',
 ])]
@@ -69,7 +71,7 @@ class Organization extends Model
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'commission_basis' => 'sale', 'referral_days' => 30,
+    protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'christmas_palette' => 'borgona', 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'commission_basis' => 'sale', 'referral_days' => 30,
         'auto_reprice_on_cost_increase' => true, 'auto_pause_out_of_stock' => true, 'supplier_confirmation_hours' => 24,
         'bank_name' => null, 'bank_account_type' => null, 'bank_account_number' => null, 'bank_account_holder' => null, 'bank_account_document' => null, 'nequi_number' => null, 'bre_b_key' => null];
 
@@ -85,6 +87,7 @@ class Organization extends Model
             'other_cost_percent' => 'decimal:4',
             'availability_stale_days' => 'integer',
             'store_palette' => StorePalette::class,
+            'christmas_palette' => ChristmasPalette::class,
             'store_theme' => StoreTheme::class,
             'social_settings' => 'array',
             'allowed_palettes' => 'array',

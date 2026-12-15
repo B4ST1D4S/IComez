@@ -23,6 +23,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
     case NeoCommerce = 'neo';
     case BlackFriday = 'blackfriday';
     case SocialShowcase = 'social';
+    case Christmas = 'navidad';
 
     /** Versión del diseño de cada tema: sube cuando cambia su hoja de estilos. */
     public const VERSION = '2.1';
@@ -37,6 +38,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::NeoCommerce => 'Neo Commerce',
             self::BlackFriday => 'Black Friday',
             self::SocialShowcase => 'Vitrina Social',
+            self::Christmas => 'Navidad Premium',
         };
     }
 
@@ -50,6 +52,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::NeoCommerce => '05',
             self::BlackFriday => '06',
             self::SocialShowcase => '07',
+            self::Christmas => '08',
         };
     }
 
@@ -63,6 +66,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::NeoCommerce => 'Campaña tipo marca deportiva: tipografía gigante, fotos a sangre con el texto encima y carruseles.',
             self::BlackFriday => 'Temporada de ofertas con estilo neón: violeta profundo y verde lima, títulos en 3D y letra pixelada, oferta estrella en vidrio, «Ahorras $», cuenta regresiva real y franja de ofertas.',
             self::SocialShowcase => 'Catálogo tipo red social: historias de categorías, tarjetas verticales a pantalla, me gusta, guardar y compartir sobre la foto; al tocar un producto se abre en el feed «Descubre».',
+            self::Christmas => 'Temporada navideña de lujo: nieve que cae de verdad, copos dorados con brillo, esferas que se mecen, luces que bajan, letra manuscrita en oro y cuenta regresiva a Navidad. Colores: borgoña, rojo, verde pino o noche, siempre con oro.',
         };
     }
 
@@ -77,13 +81,14 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::NeoCommerce => 'Campañas, novedades y productos virales.',
             self::BlackFriday => 'Black Friday, Cyber Monday y liquidaciones.',
             self::SocialShowcase => 'Vender desde el celular a un público joven y de redes.',
+            self::Christmas => 'Diciembre: regalos, Novenas y temporada navideña.',
         };
     }
 
     /** Temas que se ven siempre en oscuro (su diseño depende del fondo negro). */
     public function forcesDark(): bool
     {
-        return in_array($this, [self::FutureMarket, self::BlackFriday], true);
+        return in_array($this, [self::FutureMarket, self::BlackFriday, self::Christmas], true);
     }
 
     /** @return list<string> */
@@ -97,6 +102,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::NeoCommerce => ['Tipografía XL', 'Foto a sangre', 'Carruseles'],
             self::BlackFriday => ['Neón violeta y lima', 'Oferta estrella', 'Cuenta regresiva'],
             self::SocialShowcase => ['Historias', 'Tarjetas verticales', 'Me gusta y guardar'],
+            self::Christmas => ['Nieve en movimiento', 'Oro con brillo', '4 combinaciones de color'],
         };
     }
 }

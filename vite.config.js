@@ -16,6 +16,9 @@ export default defineConfig({
                 // Solo para el estilo Black Friday (ADR-019): sin precarga, el navegador las baja únicamente si ese estilo las usa.
                 bunny('Unbounded', { weights: [700, 900], preload: false }),
                 bunny('Silkscreen', { weights: [400, 700], preload: false }),
+                // Solo para el estilo Navidad (D-48): letra manuscrita y serif elegante, sin precarga.
+                bunny('Great Vibes', { weights: [400], preload: false }),
+                bunny('Cormorant Garamond', { weights: [500, 600, 700], styles: ['normal', 'italic'], preload: false }),
             ],
         }),
         tailwindcss(),

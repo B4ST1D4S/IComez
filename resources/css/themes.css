@@ -922,3 +922,246 @@
 /* Black Friday: arriba a la izquierda (a la derecha va la etiqueta del descuento). */
 .bf-media > .st-supplier-mark { top: 0.45rem; left: 0.45rem; }
 .bf-card:has(.sa-card) .bf-media > .st-supplier-mark { top: auto; bottom: 0.45rem; left: auto; right: 0.5rem; }
+
+/* ==========================================================================
+   08 · NAVIDAD PREMIUM (D-48) — nieve real en movimiento, oro con brillo, esferas que se
+   mecen, lluvia de luces y letra manuscrita. Diseño propio de IComez. Cuatro combinaciones
+   (borgoña, rojo, verde pino y noche), todas con oro; se elige en el panel.
+   ========================================================================== */
+[data-theme='navidad'] {
+    --xm-script: 'Great Vibes', 'Segoe Script', cursive;
+    --xm-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+    --xm-gold: #e2bd6b; --xm-gold-light: #f6dc9a; --xm-gold-dark: #8f6420;
+    --xm-deep: #1d050b; --xm-base: #3b0a16; --xm-mid: #6e1427; --xm-glow: #a3203c; --xm-ribbon: #8c1a30;
+    --xm-ink-50: #170409; --xm-ink-100: #22070e; --xm-ink-200: #3a0f1a; --xm-ink-300: #5b1c2b; --xm-ink-400: #b08a8f;
+    --xm-ink-500: #caa7aa; --xm-ink-600: #e2c8c4; --xm-ink-700: #efdcd5; --xm-ink-800: #f8ece4; --xm-ink-900: #fff7ee; --xm-surface: #260810;
+}
+[data-theme='navidad'][data-xmas='rojo'] {
+    --xm-gold: #f0c86e; --xm-gold-light: #fde3a3; --xm-gold-dark: #94661c;
+    --xm-deep: #1c0306; --xm-base: #4a0710; --xm-mid: #a3101f; --xm-glow: #d81f33; --xm-ribbon: #1f6b3f;
+    --xm-ink-50: #1c0306; --xm-ink-100: #29060b; --xm-ink-200: #440b13; --xm-ink-300: #6a1520; --xm-ink-400: #b98a8c;
+    --xm-ink-500: #d2a8a8; --xm-ink-600: #e8cac4; --xm-ink-700: #f2ddd5; --xm-ink-800: #f9ede5; --xm-ink-900: #fff8ef; --xm-surface: #2e070d;
+}
+[data-theme='navidad'][data-xmas='pino'] {
+    --xm-gold: #e6c274; --xm-gold-light: #f7e0a6; --xm-gold-dark: #8a6622;
+    --xm-deep: #03130d; --xm-base: #072a1d; --xm-mid: #0f4a32; --xm-glow: #1d7a52; --xm-ribbon: #b3172a;
+    --xm-ink-50: #03130d; --xm-ink-100: #061d14; --xm-ink-200: #0d3022; --xm-ink-300: #174a36; --xm-ink-400: #8fae9f;
+    --xm-ink-500: #aec7ba; --xm-ink-600: #cfe0d5; --xm-ink-700: #e1ecdf; --xm-ink-800: #f0f5ea; --xm-ink-900: #fbfbf1; --xm-surface: #08241a;
+}
+[data-theme='navidad'][data-xmas='noche'] {
+    --xm-gold: #f2c66d; --xm-gold-light: #ffe4a8; --xm-gold-dark: #9a6a1c;
+    --xm-deep: #06060f; --xm-base: #0f0d22; --xm-mid: #211a45; --xm-glow: #b8741f; --xm-ribbon: #b8741f;
+    --xm-ink-50: #06060f; --xm-ink-100: #0c0b1b; --xm-ink-200: #17152e; --xm-ink-300: #29254a; --xm-ink-400: #9a96b4;
+    --xm-ink-500: #b6b2cb; --xm-ink-600: #d3d0e0; --xm-ink-700: #e5e2ec; --xm-ink-800: #f3f0f2; --xm-ink-900: #fffaf0; --xm-surface: #100e22;
+}
+/* Los colores de toda la tienda pasan a la combinación navideña (gana sobre la paleta). */
+:root.dark[data-theme='navidad'][data-xmas] {
+    --color-ink-50: var(--xm-ink-50); --color-ink-100: var(--xm-ink-100); --color-ink-200: var(--xm-ink-200); --color-ink-300: var(--xm-ink-300);
+    --color-ink-400: var(--xm-ink-400); --color-ink-500: var(--xm-ink-500); --color-ink-600: var(--xm-ink-600); --color-ink-700: var(--xm-ink-700);
+    --color-ink-800: var(--xm-ink-800); --color-ink-900: var(--xm-ink-900); --color-ink-950: #ffffff;
+    --color-volt-50: color-mix(in oklab, var(--xm-gold) 10%, var(--xm-deep)); --color-volt-100: color-mix(in oklab, var(--xm-gold) 16%, var(--xm-deep));
+    --color-volt-200: color-mix(in oklab, var(--xm-gold) 28%, var(--xm-deep)); --color-volt-300: color-mix(in oklab, var(--xm-gold) 48%, var(--xm-deep));
+    --color-volt-400: var(--xm-gold); --color-volt-500: var(--xm-gold); --color-volt-600: var(--xm-gold); --color-volt-700: var(--xm-gold-light);
+    --color-volt-800: #f8e6b8; --color-volt-900: #fdf3d9;
+    --color-pulse-50: color-mix(in oklab, var(--xm-gold) 10%, var(--xm-deep)); --color-pulse-200: color-mix(in oklab, var(--xm-gold) 30%, var(--xm-deep));
+    --color-pulse-300: var(--xm-gold-light); --color-pulse-400: var(--xm-gold); --color-pulse-600: var(--xm-gold-light);
+    --color-surface: var(--xm-surface);
+    --color-brand-from: var(--xm-gold-dark); --color-brand-via: var(--xm-gold); --color-brand-to: var(--xm-gold-light); --color-on-brand: var(--xm-deep);
+    --color-selected: var(--xm-gold); --color-on-selected: var(--xm-deep);
+    --color-progress-from: var(--xm-gold-dark); --color-progress-to: var(--xm-gold-light);
+    --color-glow-1: color-mix(in oklab, var(--xm-gold) 12%, transparent); --color-glow-2: rgb(255 255 255 / 0.03);
+    --radius-card: 1.1rem; --radius-control: 0.75rem;
+    --shadow-glow: 0 18px 40px -18px color-mix(in oklab, var(--xm-gold) 55%, transparent);
+}
+[data-theme='navidad'] body {
+    background:
+        radial-gradient(80rem 36rem at 50% -14rem, color-mix(in oklab, var(--xm-glow) 40%, transparent), transparent 70%),
+        linear-gradient(180deg, var(--xm-base), var(--xm-deep) 60rem);
+    background-color: var(--xm-deep);
+}
+
+/* Nieve: un lienzo fijo detrás del encabezado, que nunca recibe toques. */
+.xm-snow { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 35; }
+
+/* Encabezado con nieve acumulada en el borde. */
+[data-theme='navidad'] .st-header { background: color-mix(in oklab, var(--xm-deep) 84%, transparent); border-bottom-color: color-mix(in oklab, var(--xm-gold) 28%, transparent); }
+[data-theme='navidad'] .st-header::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: -7px; height: 9px; pointer-events: none; opacity: 0.92;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 12' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0 0h160v3c-6 0-8 7-15 7s-9-6-17-6-10 8-19 8-8-6-16-6-11 5-18 5-9-7-17-7-10 6-18 6-8-5-15-5-11 7-19 7S2 4 0 4Z'/%3E%3C/svg%3E") 0 0 / 160px 9px repeat-x;
+    filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+}
+[data-theme='navidad'] .st-search input { border-radius: 999px; background: color-mix(in oklab, var(--xm-deep) 70%, black); border: 1.5px solid color-mix(in oklab, var(--xm-gold) 40%, transparent); color: #fff; }
+[data-theme='navidad'] .st-search input:focus { border-color: var(--xm-gold); box-shadow: 0 0 0 4px color-mix(in oklab, var(--xm-gold) 18%, transparent); }
+[data-theme='navidad'] .st-catnav a { border-color: color-mix(in oklab, var(--xm-gold) 22%, transparent) !important; color: var(--xm-ink-700); }
+[data-theme='navidad'] .st-catnav a:hover { color: var(--xm-gold-light); }
+[data-theme='navidad'] .st-catnav a[class*='bg-selected'] { background: linear-gradient(135deg, var(--xm-gold-light), var(--xm-gold) 55%, var(--xm-gold-dark)) !important; color: var(--xm-deep) !important; border-color: var(--xm-gold) !important; }
+
+/* Cinta dorada con beneficios y el botón de la nieve. */
+.xm-ribbon { position: relative; display: flex; align-items: center; height: 2.1rem; overflow: hidden; color: var(--xm-deep); font-size: 0.78rem; font-weight: 600;
+    background: linear-gradient(90deg, var(--xm-gold-dark), var(--xm-gold) 22%, var(--xm-gold-light) 50%, var(--xm-gold) 78%, var(--xm-gold-dark)); }
+.xm-ribbon-viewport { flex: 1; min-width: 0; overflow: hidden; }
+.xm-ribbon-track { display: flex; width: max-content; gap: 1.1rem; white-space: nowrap; padding-left: 1rem; animation: st-marquee 46s linear infinite; }
+.xm-ribbon-track b { font-family: var(--xm-serif); font-size: 0.95rem; font-style: italic; letter-spacing: 0.02em; }
+.xm-ribbon-star { color: var(--xm-ribbon); }
+.xm-snow-toggle { position: relative; z-index: 1; flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.35rem; height: 1.6rem; margin: 0 0.4rem; padding: 0 0.7rem; border-radius: 999px;
+    background: var(--xm-deep); color: var(--xm-gold-light); font-size: 0.72rem; font-weight: 700; box-shadow: -14px 0 14px var(--xm-gold); }
+.xm-snow-toggle[aria-pressed='false'] { opacity: 0.75; }
+
+/* --------------------------------------------------------------------------
+   Portada
+   -------------------------------------------------------------------------- */
+.xm-hero { position: relative; isolation: isolate; overflow: hidden; max-width: 88rem; margin: 1rem auto 0; border-radius: 2rem;
+    background: radial-gradient(ellipse 80% 70% at 50% 38%, var(--xm-mid), var(--xm-base) 58%, var(--xm-deep));
+    border: 1px solid color-mix(in oklab, var(--xm-gold) 30%, transparent);
+    box-shadow: 0 40px 100px -40px rgb(0 0 0 / 0.85), inset 0 0 140px rgb(0 0 0 / 0.45); }
+@media (max-width: 639px) { .xm-hero { margin: 0.75rem 0.75rem 0; border-radius: 1.5rem; } }
+@media (min-width: 640px) and (max-width: 1439px) { .xm-hero { margin-inline: 1.25rem; } }
+.xm-hero-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+
+.xm-bokeh { position: absolute; border-radius: 999px; filter: blur(14px); animation: xm-breathe 9s ease-in-out infinite; }
+.xm-bokeh-1 { left: -7rem; bottom: -8rem; width: 24rem; height: 24rem; background: radial-gradient(circle, color-mix(in oklab, var(--xm-glow) 70%, transparent), transparent 70%); }
+.xm-bokeh-2 { right: -6rem; top: 30%; width: 20rem; height: 20rem; background: radial-gradient(circle, color-mix(in oklab, var(--xm-gold) 32%, transparent), transparent 70%); animation-delay: -3s; }
+.xm-bokeh-3 { left: 42%; top: -8rem; width: 26rem; height: 18rem; background: radial-gradient(ellipse, color-mix(in oklab, var(--xm-gold-light) 22%, transparent), transparent 70%); animation-delay: -6s; }
+@keyframes xm-breathe { 50% { opacity: 0.55; transform: scale(1.08); } }
+
+/* Lluvia de luces doradas. */
+.xm-rain i { position: absolute; top: 0; left: var(--x); width: 5px; height: var(--h); opacity: 0.75;
+    background: radial-gradient(circle, var(--xm-gold-light) 0 1.5px, transparent 2.4px) center top / 5px 12px repeat-y;
+    -webkit-mask-image: linear-gradient(transparent, #000 25%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 25%, #000 70%, transparent);
+    filter: drop-shadow(0 0 4px var(--xm-gold)); animation: xm-rain var(--d) linear var(--l) infinite; will-change: transform; }
+@keyframes xm-rain { from { transform: translateY(-100%); } to { transform: translateY(330%); } }
+
+/* Estela mágica. */
+.xm-swirl { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.8; }
+.xm-swirl path { fill: none; stroke-linecap: round; }
+.xm-swirl-dots { stroke: var(--xm-gold-light); stroke-width: 2.6; stroke-dasharray: 0.1 6; filter: drop-shadow(0 0 3px var(--xm-gold)); animation: xm-flow 16s linear infinite; }
+.xm-swirl-head { stroke: #fff8e0; stroke-width: 4; stroke-dasharray: 55 1000; filter: drop-shadow(0 0 7px var(--xm-gold)) drop-shadow(0 0 14px var(--xm-gold)); animation: xm-comet 7s cubic-bezier(0.55, 0.1, 0.45, 0.9) infinite; }
+@keyframes xm-flow { to { stroke-dashoffset: -610; } }
+@keyframes xm-comet { from { stroke-dashoffset: 1055; opacity: 0; } 8% { opacity: 1; } 85% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+
+/* Copos grandes con brillo: giran despacio y flotan. */
+.xm-big-flake { position: absolute; width: var(--s); height: var(--s); filter: drop-shadow(0 0 14px color-mix(in oklab, var(--xm-gold) 55%, transparent));
+    animation: xm-spin var(--spin, 70s) linear infinite, xm-float var(--float, 9s) ease-in-out infinite; will-change: transform; }
+.xm-big-flake-1 { --s: 7rem; left: -2rem; top: 1.5rem; --spin: 80s; opacity: 0.9; }
+.xm-big-flake-2 { --s: 10rem; left: 40%; top: -3.5rem; --spin: 95s; --float: 11s; }
+.xm-big-flake-3 { --s: 17rem; right: -5rem; top: 16%; --spin: 120s; --float: 13s; opacity: 0.95; }
+.xm-big-flake-4 { --s: 6.5rem; left: 24%; bottom: -1.5rem; --spin: 60s; --float: 8s; opacity: 0.85; }
+.xm-big-flake-5 { --s: 12rem; right: 28%; bottom: -5.5rem; --spin: 100s; --float: 12s; opacity: 0.9; }
+@keyframes xm-spin { to { rotate: 360deg; } }
+@keyframes xm-float { 50% { translate: 0 -12px; } }
+
+/* Esferas colgantes. */
+.xm-ornament { position: absolute; top: 0; transform-origin: 50% 0; animation: xm-swing var(--swing, 5.5s) ease-in-out infinite; filter: drop-shadow(0 10px 24px rgb(0 0 0 / 0.45)); }
+.xm-ornament svg { width: 100%; height: 100%; }
+.xm-ornament-1 { left: 0.75%; width: 3.6rem; height: 9.4rem; }
+.xm-ornament-2 { right: 2%; width: 4.2rem; height: 9rem; --swing: 6.5s; animation-delay: -2s; }
+.xm-ornament-3 { left: 47%; width: 3rem; height: 7.6rem; --swing: 5s; animation-delay: -1s; opacity: 0.85; }
+@keyframes xm-swing { 0%, 100% { rotate: -4deg; } 50% { rotate: 4deg; } }
+
+.xm-hero-inner { position: relative; z-index: 2; display: grid; gap: 2.25rem; align-items: center; padding: 3.25rem 1.25rem 2rem; }
+@media (min-width: 1024px) { .xm-hero-inner { grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); min-height: 38rem; padding: 4.5rem 3.5rem 4rem 4.5rem; } }
+.xm-hero-copy { text-align: center; }
+@media (min-width: 1024px) { .xm-hero-copy { text-align: left; } }
+
+.xm-kicker { font: 600 0.78rem/1 var(--xm-serif); letter-spacing: 0.38em; text-transform: uppercase; color: var(--xm-gold-light); }
+.xm-kicker span { color: var(--xm-gold); }
+.xm-title { margin-top: 0.75rem; }
+.xm-script { position: relative; display: inline-block; padding: 0.1em 0.12em 0.18em; font: 400 clamp(3.6rem, 10vw, 7.4rem)/1 var(--xm-script);
+    background: linear-gradient(100deg, var(--xm-gold-dark) 0%, var(--xm-gold-light) 20%, var(--xm-gold) 38%, #fff6d8 50%, var(--xm-gold) 62%, var(--xm-gold-light) 80%, var(--xm-gold-dark) 100%) 0 0 / 250% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 22px color-mix(in oklab, var(--xm-gold) 45%, transparent)) drop-shadow(0 3px 2px rgb(0 0 0 / 0.35));
+    animation: xm-shine 7s linear infinite; }
+/* Brillo de purpurina sobre las letras. */
+.xm-script::after { content: attr(data-text); position: absolute; inset: 0; padding: inherit; color: transparent; mix-blend-mode: screen;
+    background: radial-gradient(circle, #fff 0 0.7px, transparent 1.3px) 0 0 / 9px 11px, radial-gradient(circle, #fff3c4 0 0.6px, transparent 1.2px) 4px 5px / 13px 8px;
+    -webkit-background-clip: text; background-clip: text; animation: xm-twinkle 2.2s ease-in-out infinite alternate; }
+@keyframes xm-shine { to { background-position: -250% 0; } }
+@keyframes xm-twinkle { from { opacity: 0.25; } to { opacity: 1; } }
+.xm-sub { max-width: 34rem; margin: 0.5rem auto 0; font: italic 500 clamp(1.15rem, 2.2vw, 1.45rem)/1.4 var(--xm-serif); color: var(--xm-ink-700); }
+@media (min-width: 1024px) { .xm-sub { margin-left: 0; } }
+.xm-greeting { margin-top: 1rem; font: 400 2rem var(--xm-script); color: var(--xm-gold-light); }
+
+.xm-countdown { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem; margin-top: 1.5rem; }
+.xm-countdown p { width: 100%; font: 600 0.72rem var(--xm-serif); letter-spacing: 0.3em; text-transform: uppercase; color: var(--xm-gold); }
+@media (min-width: 1024px) { .xm-countdown { justify-content: flex-start; } .xm-countdown p { text-align: left; } }
+.xm-countdown div { display: grid; min-width: 4.1rem; padding: 0.55rem 0.4rem 0.45rem; border-radius: 1rem; text-align: center;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03)); border: 1px solid color-mix(in oklab, var(--xm-gold) 40%, transparent); backdrop-filter: blur(6px); }
+.xm-countdown b { font: 600 1.9rem/1 var(--xm-serif); color: var(--xm-gold-light); font-variant-numeric: tabular-nums; }
+.xm-countdown small { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--xm-ink-500); }
+
+.xm-ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-top: 1.75rem; }
+@media (min-width: 1024px) { .xm-ctas { justify-content: flex-start; } }
+.xm-cta { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.95rem 1.8rem; border-radius: 999px; font-weight: 700; color: var(--xm-deep);
+    background: linear-gradient(135deg, var(--xm-gold-light), var(--xm-gold) 50%, var(--xm-gold-dark)); box-shadow: 0 14px 34px -12px color-mix(in oklab, var(--xm-gold) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.6); transition: transform 0.2s, box-shadow 0.2s; }
+.xm-cta::after, [data-theme='navidad'] .btn-primary::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.55) 50%, transparent 70%) -150% 0 / 60% 100% no-repeat; animation: xm-sweep 4.5s ease-in-out infinite; pointer-events: none; }
+@keyframes xm-sweep { 0%, 55% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
+.xm-cta:hover { transform: translateY(-2px); box-shadow: 0 20px 40px -12px color-mix(in oklab, var(--xm-gold) 85%, transparent); }
+.xm-cta-ghost { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.95rem 1.5rem; border-radius: 999px; font-weight: 600; color: var(--xm-gold-light);
+    border: 1px solid color-mix(in oklab, var(--xm-gold) 55%, transparent); background: rgb(255 255 255 / 0.04); backdrop-filter: blur(6px); transition: background 0.2s; }
+.xm-cta-ghost:hover { background: rgb(255 255 255 / 0.1); }
+.xm-trust { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 1.25rem; margin-top: 1.5rem; font-size: 0.85rem; color: var(--xm-ink-600); }
+.xm-trust li { display: flex; align-items: center; gap: 0.4rem; }
+.xm-trust svg { color: var(--xm-gold); }
+@media (min-width: 1024px) { .xm-trust { justify-content: flex-start; } }
+
+/* Ideas de regalo. */
+.xm-gifts { display: grid; grid-template-columns: 1.2fr 1fr; grid-template-rows: 1fr 1fr; gap: 0.9rem; }
+.xm-gift { position: relative; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.7rem 0.7rem 0.9rem; border-radius: 1.4rem; color: #fff;
+    background: linear-gradient(160deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.03)); border: 1px solid color-mix(in oklab, var(--xm-gold) 42%, transparent);
+    backdrop-filter: blur(8px); box-shadow: 0 24px 50px -28px rgb(0 0 0 / 0.8); transition: transform 0.3s, box-shadow 0.3s, border-color 0.3s; }
+.xm-gift:hover { transform: translateY(-5px); border-color: var(--xm-gold); box-shadow: 0 26px 60px -24px color-mix(in oklab, var(--xm-gold) 60%, transparent); }
+.xm-gift-main { grid-row: span 2; align-self: center; }
+.xm-gift-img { display: block; flex: 1; min-height: 7rem; aspect-ratio: 1; padding: 0.6rem; border-radius: 1rem; background: radial-gradient(circle at 50% 40%, #fff, #fbf5e8); overflow: hidden; }
+.xm-gift-main .xm-gift-img { padding: 1rem; }
+.xm-gift-img img { width: 100%; height: 100%; object-fit: contain; transition: transform 0.4s; }
+.xm-gift:hover .xm-gift-img img { transform: scale(1.05); }
+.xm-gift-tag { position: absolute; z-index: 1; top: 1.1rem; left: 1.1rem; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.66rem; font-weight: 700; color: var(--xm-deep);
+    background: linear-gradient(135deg, var(--xm-gold-light), var(--xm-gold)); box-shadow: 0 6px 14px -6px rgb(0 0 0 / 0.5); }
+.xm-gift-name { font-size: 0.85rem; line-height: 1.3; color: var(--xm-ink-800); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.xm-gift-price { font: 700 1.15rem var(--xm-serif); color: var(--xm-gold-light); }
+.xm-gift-main .xm-gift-price { font-size: 1.5rem; }
+@media (max-width: 1023px) {
+    .xm-gifts { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0.75rem; margin-inline: -1.25rem; padding: 0.25rem 1.25rem 0.75rem; scrollbar-width: none; }
+    .xm-gift { flex: 0 0 62%; scroll-snap-align: center; }
+    .xm-gift-main { flex-basis: 70%; }
+    .xm-gift-img { flex: none; }
+}
+@media (min-width: 640px) and (max-width: 1023px) { .xm-gift { flex-basis: 36%; } .xm-gift-main { flex-basis: 40%; } }
+
+/* En celular: menos adornos y más pequeños, para que respire el texto. */
+@media (max-width: 767px) {
+    .xm-big-flake-1 { --s: 5.5rem; left: -1.5rem; top: 1rem; }
+    .xm-big-flake-2, .xm-big-flake-5, .xm-ornament-3 { display: none; }
+    .xm-big-flake-3 { --s: 8rem; right: -4.5rem; top: 44%; opacity: 0.5; }
+    .xm-big-flake-4 { --s: 4rem; left: -1.5rem; right: auto; bottom: 34%; opacity: 0.45; }
+    .xm-ornament-1 { left: 4%; width: 2.6rem; height: 4.6rem; }
+    .xm-ornament-2 { right: 5%; width: 2.3rem; height: 3.9rem; }
+    .xm-hero-inner { padding-top: 4.75rem; }
+    .xm-rain i:nth-child(even) { display: none; }
+    .xm-swirl { opacity: 0.5; }
+}
+
+/* --------------------------------------------------------------------------
+   Resto de la tienda
+   -------------------------------------------------------------------------- */
+[data-theme='navidad'] .st-heading { font-family: var(--xm-serif); font-weight: 600; font-size: clamp(1.75rem, 3.4vw, 2.6rem); letter-spacing: -0.01em; color: #fff; }
+[data-theme='navidad'] .st-heading::after { content: ''; display: block; width: 5rem; height: 2px; margin-top: 0.45rem; border-radius: 2px; background: linear-gradient(90deg, var(--xm-gold), transparent); }
+[data-theme='navidad'] .eyebrow { color: var(--xm-gold); font-family: var(--xm-serif); letter-spacing: 0.3em; }
+[data-theme='navidad'] .st-card { background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.015)), var(--xm-surface); border-color: color-mix(in oklab, var(--xm-gold) 20%, transparent); }
+[data-theme='navidad'] .st-card:hover { border-color: color-mix(in oklab, var(--xm-gold) 65%, transparent); box-shadow: 0 22px 46px -22px color-mix(in oklab, var(--xm-gold) 55%, transparent); }
+[data-theme='navidad'] .st-card-media { background: radial-gradient(circle at 50% 40%, #fff, #fbf5e8); margin: 0.5rem 0.5rem 0; border-radius: 0.85rem; }
+[data-theme='navidad'] .st-card-body { border-top-color: color-mix(in oklab, var(--xm-gold) 14%, transparent); }
+[data-theme='navidad'] .st-price { font-family: var(--xm-serif); font-weight: 700; color: var(--xm-gold-light); }
+[data-theme='navidad'] .btn-primary { position: relative; overflow: hidden; background: linear-gradient(135deg, var(--xm-gold-light), var(--xm-gold) 50%, var(--xm-gold-dark)) !important; color: var(--xm-deep) !important; font-weight: 700; box-shadow: 0 10px 26px -12px color-mix(in oklab, var(--xm-gold) 70%, transparent); }
+[data-theme='navidad'] .st-cat { background: linear-gradient(160deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02)); border-color: color-mix(in oklab, var(--xm-gold) 24%, transparent); }
+[data-theme='navidad'] .st-cat:hover { border-color: var(--xm-gold); box-shadow: 0 0 30px -12px var(--xm-gold); }
+[data-theme='navidad'] .st-benefits .card, [data-theme='navidad'] .st-banner > div { background: linear-gradient(160deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02)), var(--xm-surface); border-color: color-mix(in oklab, var(--xm-gold) 24%, transparent); }
+[data-theme='navidad'] .st-cart { border: 1.5px solid color-mix(in oklab, var(--xm-gold) 60%, transparent); }
+[data-theme='navidad'] .st-footer { background: var(--xm-deep); border-top: 1px solid color-mix(in oklab, var(--xm-gold) 30%, transparent); }
+
+/* Quien prefiere menos movimiento: todo quieto (la nieve también queda quieta). */
+@media (prefers-reduced-motion: reduce) {
+    .xm-rain i, .xm-swirl path, .xm-big-flake, .xm-ornament, .xm-bokeh, .xm-script, .xm-script::after, .xm-cta::after, .xm-ribbon-track,
+    [data-theme='navidad'] .btn-primary::after { animation: none !important; }
+    .xm-rain { display: none; }
+}

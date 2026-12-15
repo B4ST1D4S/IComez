@@ -20,7 +20,7 @@
     $socialHere = $social->showsFor($storeTheme);
 @endphp
 <!DOCTYPE html>
-<html lang="es-CO" class="h-full" data-palette="{{ $appearance->paletteFor($viewer)->value }}" @if ($storeTheme !== \App\Enums\StoreTheme::Original) data-theme="{{ $storeTheme->value }}" @endif @if ($storeTheme->forcesDark()) data-force-dark @endif @if ($accountMode = $appearance->modeFor($viewer)) data-account-mode="{{ $accountMode }}" @endif>
+<html lang="es-CO" class="h-full" data-palette="{{ $appearance->paletteFor($viewer)->value }}" @if ($storeTheme !== \App\Enums\StoreTheme::Original) data-theme="{{ $storeTheme->value }}" @endif @if ($storeTheme->forcesDark()) data-force-dark @endif @if ($storeTheme === \App\Enums\StoreTheme::Christmas) data-xmas="{{ $appearance->christmasPalette()->value }}" @endif @if ($accountMode = $appearance->modeFor($viewer)) data-account-mode="{{ $accountMode }}" @endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -132,6 +132,9 @@
     @vite(['resources/css/app.css', 'resources/css/themes.css', 'resources/js/app.js'])
 </head>
 <body class="flex min-h-full flex-col">
+    @if ($storeTheme === \App\Enums\StoreTheme::Christmas)
+        <x-store.christmas-snow/>
+    @endif
     <a href="#contenido" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">Ir al contenido</a>
 
     {{-- En celular el encabezado se esconde al bajar y vuelve al subir: más pantalla para los productos. --}}

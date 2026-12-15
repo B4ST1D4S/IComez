@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Domain\Storefront\StoreThemes;
+use App\Enums\ChristmasPalette;
 use App\Enums\StorePalette;
 use App\Enums\StoreTheme;
 use App\Models\Organization;
@@ -104,6 +105,14 @@ class StoreAppearance
         $organization = $this->storefront->organization();
 
         return $organization === null ? StoreTheme::Original : app(StoreThemes::class)->themeFor($organization, $user);
+    }
+
+    /** Colores del estilo Navidad que eligió la tienda (D-48). */
+    public function christmasPalette(): ChristmasPalette
+    {
+        $palette = $this->storefront->organization()?->christmas_palette;
+
+        return $palette instanceof ChristmasPalette ? $palette : ChristmasPalette::default();
     }
 
     /** Tema en vista previa (solo para quien la abrió), para mostrar el aviso. */

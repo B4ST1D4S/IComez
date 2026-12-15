@@ -5,6 +5,7 @@ namespace App\Filament\Resources\StoreSections\Pages;
 use App\Domain\Storefront\Actions\SetSeasonCategory;
 use App\Domain\Storefront\StorefrontRuleException;
 use App\Domain\Storefront\StoreThemes;
+use App\Enums\ChristmasPalette;
 use App\Enums\StorePalette;
 use App\Enums\StoreTheme;
 use App\Filament\Resources\StoreSections\StoreSectionResource;
@@ -297,6 +298,54 @@ class ManageStoreSections extends ManageRecords
                 );
                 Notification::make()->success()->title('Paleta guardada')->body('Recarga la tienda para verla.')->send();
             });
+    }
+
+    /**
+     * Colores del estilo «Navidad» (D-48): borgoña, rojo, verde pino o noche, siempre con oro.
+     * Se guarda al instante; si Navidad está publicado, la tienda cambia al recargar.
+     */
+    public function christmasColorsAction(): Action
+    {
+        return Action::make('christmasColors')
+            ->label(fn (): string => 'Colores: '.$this->organization()->christmas_palette->getLabel())
+            ->icon(Heroicon::OutlinedSwatch)
+            ->color('gray')
+            ->size('sm')
+            ->visible(fn () => $this->user()->can('themes.customize'))
+            ->modalHeading('Colores de Navidad')
+            ->modalDescription('Todas llevan oro con brillo y nieve. Cambia el fondo y la cinta.')
+            ->modalWidth('3xl')
+            ->modalSubmitActionLabel('Guardar colores')
+            ->fillForm(fn (): array => ['christmas_palette' => $this->organization()->christmas_palette->value])
+            ->schema([
+                Html::make(fn () => self::christmasPreview()),
+                Radio::make('christmas_palette')->label('Combinación')->required()->columns(2)
+                    ->options(collect(ChristmasPalette::cases())->mapWithKeys(fn (ChristmasPalette $palette) => [$palette->value => $palette->getLabel()]))
+                    ->descriptions(collect(ChristmasPalette::cases())->mapWithKeys(fn (ChristmasPalette $palette) => [$palette->value => $palette->getDescription()])),
+            ])
+            ->action(function (array $data): void {
+                abort_unless($this->user()->can('themes.customize'), 403);
+
+                app(CurrentOrganization::class)->getOrFail()->forceFill(['christmas_palette' => ChristmasPalette::from((string) $data['christmas_palette'])])->save();
+                Notification::make()->success()->title('Colores de Navidad guardados')->body('Recarga la tienda o la vista previa para verlos.')->send();
+            });
+    }
+
+    /** Muestra de cada combinación navideña: fondo, oro y cinta. */
+    private static function christmasPreview(): HtmlString
+    {
+        $cards = collect(ChristmasPalette::cases())->map(function (ChristmasPalette $palette): string {
+            $c = $palette->swatches();
+
+            return '<div style="border-radius:16px;overflow:hidden;border:1px solid '.$c['gold'].'55;background:radial-gradient(circle at 50% 35%,'.$c['mid'].','.$c['deep'].' 80%);padding:14px 12px;text-align:center">'
+                .'<div style="color:'.$c['gold'].';font-size:22px;line-height:1">❄</div>'
+                .'<div style="color:'.$c['gold'].';font-family:\'Great Vibes\',cursive;font-size:24px;margin:4px 0">Feliz Navidad</div>'
+                .'<div style="color:#fff;font-size:12px;font-weight:600">'.e($palette->getLabel()).'</div>'
+                .'<div style="display:flex;justify-content:center;gap:4px;margin-top:8px"><i style="width:14px;height:14px;border-radius:99px;background:'.$c['gold'].'"></i><i style="width:14px;height:14px;border-radius:99px;background:'.$c['ribbon'].'"></i></div>'
+                .'</div>';
+        })->implode('');
+
+        return new HtmlString('<div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">'.$cards.'</div>');
     }
 
     /** Muestra de cada paleta en claro y en oscuro: rótulo, nombre y botón principal. */

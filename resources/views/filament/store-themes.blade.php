@@ -106,6 +106,11 @@
         .icz-thumb-social .t-hero::after { top: auto; bottom: 10px; width: 70%; height: 5px; background: #fff; box-shadow: 0 -8px 0 -1px rgba(255,255,255,.6); }
         .icz-thumb-social .t-row { flex: 1; height: auto; grid-template-columns: repeat(2, 1fr); }
         .icz-thumb-social .t-row i { border-radius: 8px; background: #1a1a22; border: 1px solid #2a2a33; }
+        .icz-thumb-navidad { background: radial-gradient(circle at 50% 30%, #6e1427, #1d050b 75%); }
+        .icz-thumb-navidad .t-head { background: linear-gradient(90deg, #8f6420, #f6dc9a, #8f6420); border-radius: 0; height: 6px; margin: -8px -8px 0; }
+        .icz-thumb-navidad .t-hero { background: radial-gradient(circle at 20% 30%, rgb(255 255 255 / .5) 0 1px, transparent 1.5px) 0 0 / 11px 13px, radial-gradient(circle at 70% 60%, rgb(255 255 255 / .4) 0 1px, transparent 1.5px) 0 0 / 17px 9px, rgb(255 255 255 / .05); border: 1px solid rgb(226 189 107 / .45); border-radius: 8px; }
+        .icz-thumb-navidad .t-hero::after { left: 50%; transform: translateX(-50%); width: 52%; height: 10px; background: linear-gradient(90deg, #8f6420, #f6dc9a, #e2bd6b); box-shadow: none; top: 40%; border-radius: 99px; }
+        .icz-thumb-navidad .t-row i { background: #260810; border: 1px solid rgb(226 189 107 / .5); border-radius: 6px; }
         .icz-history { border-radius: .9rem; border: 1px solid color-mix(in oklab, var(--gray-400) 22%, transparent); }
         .icz-history summary { cursor: pointer; padding: .7rem 1rem; font-size: .85rem; font-weight: 600; }
         .icz-history table { width: 100%; font-size: .8rem; border-collapse: collapse; }
@@ -192,6 +197,9 @@
                             <button type="button" class="icz-btn-preview" x-on:click="show(@js($theme->value), @js($theme->getLabel()))">
                                 <x-filament::icon icon="heroicon-m-eye"/> Vista previa
                             </button>
+                        @endif
+                        @if ($theme === StoreTheme::Christmas)
+                            {{ $this->christmasColorsAction }}
                         @endif
                         @unless ($isLive)
                             @unless ($isDraft)

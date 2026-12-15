@@ -52,6 +52,28 @@
             @endforeach
         </div>
     </div>
+@elseif ($theme === StoreTheme::Christmas)
+    {{-- Navidad (D-48): cinta dorada con los beneficios y el botón para encender o apagar la nieve. --}}
+    <div class="xm-ribbon">
+        <div class="xm-ribbon-viewport">
+        <div class="xm-ribbon-track" aria-hidden="true">
+            @foreach (range(1, 2) as $loopIndex)
+                <span><b>Feliz Navidad</b></span><span class="xm-ribbon-star">✦</span>
+                @if ($freeShipping)<span>{{ $freeShipping }}</span><span class="xm-ribbon-star">✦</span>@endif
+                <span>Regalos que llegan en 1 a 3 días hábiles</span><span class="xm-ribbon-star">✦</span>
+                <span>Pagas cuando confirmamos</span><span class="xm-ribbon-star">✦</span>
+                <span>Transferencia, Nequi o contra entrega</span><span class="xm-ribbon-star">✦</span>
+            @endforeach
+        </div>
+        </div>
+        <button type="button" class="xm-snow-toggle"
+                x-data="{ on: localStorage.getItem('icomez-snow') !== 'off' }"
+                x-on:click="on = ! on; window.dispatchEvent(new CustomEvent('xmas-snow', { detail: { on } }))"
+                x-bind:aria-pressed="on.toString()" x-bind:title="on ? 'Apagar la nieve' : 'Encender la nieve'">
+            <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M12 5.5 9.8 3.6M12 5.5l2.2-1.9M12 18.5l-2.2 1.9m2.2-1.9 2.2 1.9"/></svg>
+            <span x-text="on ? 'Nieve' : 'Sin nieve'">Nieve</span>
+        </button>
+    </div>
 @elseif ($theme === StoreTheme::NeoCommerce)
     {{-- Neo Commerce: franja animada con los beneficios. --}}
     <div class="st-neo-ticker" aria-hidden="true">

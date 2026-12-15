@@ -3,6 +3,7 @@
 use App\Domain\Sales\Cart as CartStore;
 use App\Domain\Storefront\StorefrontRuleException;
 use App\Domain\Storefront\StoreThemes;
+use App\Enums\ChristmasPalette;
 use App\Enums\StoreTheme;
 use App\Filament\Resources\StoreSections\Pages\ManageStoreSections;
 use App\Livewire\Store\Cart;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Support\CurrentOrganization;
 use App\Support\StoreSections;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
 /** Personal de la organización de la tienda con el rol dado. */
@@ -193,4 +195,50 @@ it('Black Friday reproduce con transición las fotos de los productos con varias
     expect(substr_count($html, 'bf-media bf-media-multi'))->toBe(1)
         ->and($html)->toContain('x-intersect:enter.threshold.50="play()"')
         ->and($html)->toContain('bf-count');
+});
+
+it('Navidad Premium pinta la nieve, la cinta, la portada navideña y la cuenta regresiva real (D-48)', function () {
+    $admin = themeStaff('admin');
+    foreach (StoreSections::suggested() as $attributes) {
+        StoreSection::query()->create($attributes);
+    }
+    sellableVariant(price: 60_000);
+    app(StoreThemes::class)->publishTheme($this->organization, StoreTheme::Christmas, $admin);
+
+    $this->travelTo(Carbon::parse('2026-12-14 10:00', 'America/Bogota'));
+    $this->get('/')->assertOk()
+        ->assertSee('data-theme="navidad"', false)
+        ->assertSee('data-force-dark', false)
+        ->assertSee('data-xmas="borgona"', false)
+        ->assertSee('id="xm-snow"', false)
+        ->assertSee('xm-ribbon', false)
+        ->assertSee('Feliz Navidad')
+        ->assertSee('Faltan para Navidad')
+        ->assertSee('Regalo estrella');
+
+    $this->travelTo(Carbon::parse('2026-12-28 10:00', 'America/Bogota'));
+    $this->get('/')->assertOk()->assertDontSee('Faltan para Navidad')->assertSee('próspero Año Nuevo');
+
+    $this->travelTo(Carbon::parse('2026-03-10 10:00', 'America/Bogota'));
+    $this->get('/')->assertOk()->assertDontSee('Faltan para Navidad')->assertDontSee('próspero Año Nuevo');
+});
+
+it('el administrador cambia los colores de Navidad desde el panel (D-48)', function () {
+    $admin = themeStaff('admin');
+    app(StoreThemes::class)->publishTheme($this->organization, StoreTheme::Christmas, $admin);
+    $this->actingAs($admin);
+
+    Livewire::test(ManageStoreSections::class)
+        ->assertActionVisible('christmasColors')
+        ->callAction('christmasColors', data: ['christmas_palette' => 'pino'])
+        ->assertHasNoActionErrors();
+
+    expect(Organization::query()->find($this->organization->id)->christmas_palette)->toBe(ChristmasPalette::Pine);
+
+    auth()->logout();
+    $this->get('/')->assertOk()->assertSee('data-xmas="pino"', false);
+});
+
+it('la nieve y los colores de Navidad no salen con otros estilos (D-48)', function () {
+    $this->get('/')->assertOk()->assertDontSee('xm-snow', false)->assertDontSee('data-xmas', false);
 });
