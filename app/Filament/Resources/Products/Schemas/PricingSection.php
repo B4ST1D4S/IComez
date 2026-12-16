@@ -10,7 +10,6 @@ use App\Models\ProductVariant;
 use App\Models\SupplierOffer;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Fieldset;
-use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -34,36 +33,36 @@ final class PricingSection
             ->columns(2)
             ->visible($canSeeCosts)
             ->schema([
-                Group::make([
-                    Fieldset::make('Compra al proveedor')
-                        ->columns(3)
-                        ->visible(fn (?Product $record) => self::singleVariant($record)?->costOffer() !== null)
-                        ->schema([
-                            Fields::money('pricing.cost', 'Precio de compra (sin IVA)')->required()->minValue(1)->live(onBlur: true)
-                                ->disabled(fn () => ! $canEditCosts())
-                                ->helperText('La sincronización con el proveedor lo actualiza. Cada cambio queda en el historial.'),
-                            Fields::taxRate('pricing.cost_tax_rate', 'IVA que te cobra')->required()->live()->disabled(fn () => ! $canEditCosts()),
-                            Fields::money('pricing.inbound_cost', 'Transporte / recogida por unidad')->live(onBlur: true)->disabled(fn () => ! $canEditCosts()),
-                        ]),
-                    Fieldset::make('Ganancia, gastos e IVA')
-                        ->columns(2)
-                        ->schema([
-                            ToggleButtons::make('margin_mode')->label('Ganancia en')->inline()->live()->dehydrated()
-                                ->options(['percent' => '% del precio de venta', 'amount' => 'Pesos fijos'])
-                                ->columnSpanFull(),
-                            Fields::percent('margin_percent', 'Margen % sobre el precio de venta')->minValue(0.01)->live(onBlur: true)
-                                ->visible(fn (Get $get) => $get('margin_mode') !== 'amount')
-                                ->helperText(fn (?Product $record) => 'Vacío = usa el de la categoría'.($record?->category?->resolvedMarginPercent() !== null ? ' ('.rtrim(rtrim((string) $record->category->resolvedMarginPercent(), '0'), '.').' %)' : ' (sin definir)').'.'),
-                            Fields::money('margin_amount', 'Ganancia por unidad')->minValue(1)->live(onBlur: true)
-                                ->visible(fn (Get $get) => $get('margin_mode') === 'amount')
-                                ->required(fn (Get $get) => $get('margin_mode') === 'amount'),
-                            Fields::taxRate('tax_rate', 'IVA de venta')->live()
-                                ->helperText('Vacío = usa el de la categoría.'),
-                            Fields::money('shipping_included', 'Envío incluido en el precio (por unidad)')->live(onBlur: true)
-                                ->helperText('Vacío = el envío se cobra aparte según la zona.'),
-                            Fields::money('extra_cost', 'Otros gastos por unidad')->live(onBlur: true),
-                        ]),
-                ]),
+                // Arriba, a lo ancho: la compra. Abajo, lado a lado y de alto parejo: ganancia y cálculo.
+                Fieldset::make('Compra al proveedor')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 3])
+                    ->visible(fn (?Product $record) => self::singleVariant($record)?->costOffer() !== null)
+                    ->schema([
+                        Fields::money('pricing.cost', 'Precio de compra (sin IVA)')->required()->minValue(1)->live(onBlur: true)
+                            ->disabled(fn () => ! $canEditCosts())
+                            ->helperText('La sincronización con el proveedor lo actualiza. Cada cambio queda en el historial.'),
+                        Fields::taxRate('pricing.cost_tax_rate', 'IVA que te cobra')->required()->live()->disabled(fn () => ! $canEditCosts()),
+                        Fields::money('pricing.inbound_cost', 'Transporte / recogida por unidad')->live(onBlur: true)->disabled(fn () => ! $canEditCosts()),
+                    ]),
+                Fieldset::make('Ganancia, gastos e IVA')
+                    ->columns(['default' => 1, 'sm' => 2])
+                    ->schema([
+                        ToggleButtons::make('margin_mode')->label('Ganancia en')->inline()->live()->dehydrated()
+                            ->options(['percent' => '% del precio de venta', 'amount' => 'Pesos fijos'])
+                            ->columnSpanFull(),
+                        Fields::percent('margin_percent', 'Margen % sobre el precio de venta')->minValue(0.01)->live(onBlur: true)
+                            ->visible(fn (Get $get) => $get('margin_mode') !== 'amount')
+                            ->helperText(fn (?Product $record) => 'Vacío = usa el de la categoría'.($record?->category?->resolvedMarginPercent() !== null ? ' ('.rtrim(rtrim((string) $record->category->resolvedMarginPercent(), '0'), '.').' %)' : ' (sin definir)').'.'),
+                        Fields::money('margin_amount', 'Ganancia por unidad')->minValue(1)->live(onBlur: true)
+                            ->visible(fn (Get $get) => $get('margin_mode') === 'amount')
+                            ->required(fn (Get $get) => $get('margin_mode') === 'amount'),
+                        Fields::taxRate('tax_rate', 'IVA de venta')->live()
+                            ->helperText('Vacío = usa el de la categoría.'),
+                        Fields::money('shipping_included', 'Envío incluido en el precio (por unidad)')->live(onBlur: true)
+                            ->helperText('Vacío = el envío se cobra aparte según la zona.'),
+                        Fields::money('extra_cost', 'Otros gastos por unidad')->live(onBlur: true),
+                    ]),
                 Html::make(fn (Get $get, ?Product $record) => self::preview($get, $record)),
             ]);
     }
@@ -159,7 +158,11 @@ final class PricingSection
 
         $changes = OfferCostChange::query()->where('supplier_offer_id', $offer->id)->latest('created_at')->latest('id')->limit(5)->get();
         $sources = ['manual' => 'manual', 'import' => 'importación', 'sync' => 'sincronización', 'supplier' => 'registrado por el proveedor'];
-        $html = '<p style="margin-top:14px;font-weight:600;font-size:13px">Historial del precio de compra</p><ul style="margin-top:4px;font-size:12px;opacity:.8">';
+        if ($changes->isEmpty()) {
+            return '';
+        }
+
+        $html = '<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;font-size:13px">Historial del precio de compra ('.$changes->count().')</summary><ul style="margin-top:4px;font-size:12px;opacity:.8">';
 
         foreach ($changes as $change) {
             $html .= '<li>'.e($change->created_at?->timezone('America/Bogota')->format('d/m/Y g:i a')).' · '
@@ -167,7 +170,7 @@ final class PricingSection
                 .' · '.e($sources[$change->source] ?? $change->source).'</li>';
         }
 
-        return $html.'</ul>';
+        return $html.'</ul></details>';
     }
 
     private static function box(string $content): string

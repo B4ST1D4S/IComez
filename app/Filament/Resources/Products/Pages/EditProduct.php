@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Products\Pages;
 
 use App\Domain\Catalog\Actions\ApplySuggestedPrice;
 use App\Domain\Catalog\Actions\PublishWithSuggestedPrice;
+use App\Domain\Catalog\Actions\SyncProductPhotos;
 use App\Domain\Catalog\CatalogRuleException;
 use App\Enums\ProductStatus;
 use App\Filament\Resources\Products\ProductResource;
@@ -24,6 +25,9 @@ class EditProduct extends EditRecord
 
     /** @var array<string, mixed>|null Valores de compra del formulario, se guardan en la oferta. */
     private ?array $pricingState = null;
+
+    /** @var array<int|string, mixed>|null Fotos en el orden de la zona de fotos. */
+    private ?array $photoPaths = null;
 
     public function getSubheading(): string|Htmlable|null
     {
@@ -91,6 +95,7 @@ class EditProduct extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['margin_mode'] = $data['margin_amount'] !== null ? 'amount' : 'percent';
+        $data['photo_paths'] = $this->product()->images()->pluck('path')->all();
         $offer = PricingSection::singleVariant($this->product())?->costOffer();
 
         if ($offer !== null) {
@@ -108,6 +113,7 @@ class EditProduct extends EditRecord
     protected function mutateFormDataBeforeSave(array $data): array
     {
         $this->pricingState = isset($data['pricing']) && is_array($data['pricing']) ? $data['pricing'] : null;
+        $this->photoPaths = isset($data['photo_paths']) && is_array($data['photo_paths']) ? $data['photo_paths'] : null;
 
         if (($data['margin_mode'] ?? 'percent') === 'amount') {
             $data['margin_percent'] = null;
@@ -115,7 +121,7 @@ class EditProduct extends EditRecord
             $data['margin_amount'] = null;
         }
 
-        unset($data['pricing'], $data['margin_mode']);
+        unset($data['pricing'], $data['margin_mode'], $data['photo_paths']);
 
         return $data;
     }
@@ -123,6 +129,10 @@ class EditProduct extends EditRecord
     /** El precio de compra se guarda en la oferta; el historial lo registra la propia oferta. */
     protected function afterSave(): void
     {
+        if ($this->photoPaths !== null) {
+            app(SyncProductPhotos::class)->handle($this->product(), $this->photoPaths);
+        }
+
         $offer = PricingSection::singleVariant($this->product())?->costOffer();
 
         if ($this->pricingState === null || $offer === null || ! auth()->user()?->can('offers.manage')) {

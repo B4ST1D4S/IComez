@@ -3,7 +3,10 @@
 namespace App\Filament\Resources\Products\Schemas;
 
 use App\Domain\Catalog\ProductReference;
+use App\Enums\ProductStatus;
+use App\Filament\Support\Fields;
 use App\Models\Brand;
+use App\Models\Product;
 use App\Support\CurrentOrganization;
 use App\Support\MediaStorage;
 use Filament\Forms\Components\FileUpload;
@@ -13,8 +16,11 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
 
@@ -27,67 +33,72 @@ class ProductForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
-            ->columns(3)
+            ->columns(['default' => 1, 'lg' => 3])
             ->components([
+                // Columna principal: lo que se escribe.
                 Section::make('Información')
-                    ->columns(2)
-                    ->columnSpan(2)
+                    ->columns(['default' => 1, 'sm' => 2])
+                    ->columnSpan(['default' => 1, 'lg' => 2])
                     ->schema([
                         TextInput::make('name')->label('Nombre')->required()->maxLength(255)->columnSpanFull(),
-                        TextInput::make('reference')->label('Referencia o modelo')->maxLength(ProductReference::MAX_LENGTH)->placeholder('602-A')
-                            ->helperText('Se toma sola del final del nombre al importar; corrígela si hace falta.'),
-                        TextInput::make('slug')->label('URL')->prefix('/producto/')->required()->alphaDash()->maxLength(255)
-                            ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->where('organization_id', app(CurrentOrganization::class)->id()))
-                            ->columnSpanFull(),
                         Select::make('category_id')->label('Categoría')->relationship('category', 'name')->searchable()->preload()->required(),
                         self::brandSelect(),
-                        Textarea::make('short_description')->label('Descripción corta')->rows(2)->maxLength(500)->columnSpanFull(),
+                        TextInput::make('reference')->label('Referencia o modelo')->maxLength(ProductReference::MAX_LENGTH)->placeholder('602-A')
+                            ->helperText('Se toma del final del nombre al importar.'),
+                        TextInput::make('slug')->label('URL')->prefix('/producto/')->required()->alphaDash()->maxLength(255)
+                            ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->where('organization_id', app(CurrentOrganization::class)->id())),
+                        Textarea::make('short_description')->label('Descripción corta')->rows(2)->autosize()->maxLength(500)->columnSpanFull()
+                            ->placeholder('Una o dos frases: lo que lo hace especial.'),
                         RichEditor::make('description')->label('Descripción')
                             ->toolbarButtons([['bold', 'italic', 'underline'], ['h2', 'h3'], ['bulletList', 'orderedList'], ['undo', 'redo']])
+                            ->extraInputAttributes(['style' => 'min-height: 9rem'])
                             ->columnSpanFull(),
                     ]),
 
-                Section::make('Visibilidad')
-                    ->columnSpan(1)
-                    ->schema([
-                        Toggle::make('is_featured')->label('Destacado en la tienda'),
-                    ]),
+                // Columna lateral: resumen, fotos y video, sin huecos al lado de «Información».
+                Group::make([
+                    Section::make('Resumen')
+                        ->compact()
+                        ->schema([
+                            Html::make(fn (?Product $record) => self::summary($record)),
+                            Toggle::make('is_featured')->label('Destacado en la tienda')->inline(),
+                        ]),
+
+                    Section::make('Fotos')
+                        ->description('Suelta varias a la vez. Arrastra para ordenar: la primera es la principal.')
+                        ->compact()
+                        ->schema([
+                            FileUpload::make('photo_paths')->hiddenLabel()->multiple()->reorderable()->appendFiles()->image()->imageEditor()
+                                ->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('products')->maxFiles(20)->maxSize(4096)
+                                ->panelLayout('grid')->imagePreviewHeight('130')
+                                // Sin consultar el almacenamiento foto por foto: abre más rápido y nunca quita
+                                // de la lista una foto porque la consulta a R2 falló un instante.
+                                ->fetchFileInformation(false)
+                                ->helperText('Máx. 4 MB por foto.'),
+                        ]),
+
+                    Section::make('Video corto')
+                        ->description('Opcional. Vertical, de 5 a 30 s; se reproduce en silencio en la ficha, «Vitrina Social» y «Descubre».')
+                        ->compact()
+                        ->collapsible()
+                        ->collapsed(fn (?Product $record) => blank($record?->video_path))
+                        ->schema([
+                            FileUpload::make('video_path')->hiddenLabel()
+                                ->acceptedFileTypes(['video/mp4', 'video/webm', 'video/quicktime'])
+                                ->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('products/videos')->maxSize(25600)
+                                ->helperText('Máximo 25 MB. MP4, WebM o MOV (iPhone).'),
+                        ]),
+                ])->columnSpan(['default' => 1, 'lg' => 1]),
 
                 PricingSection::make(),
 
-                Section::make('Fotos')
-                    ->description('Arrastra para ordenar. La primera es la principal.')
-                    ->columnSpanFull()
-                    ->schema([
-                        Repeater::make('images')
-                            ->hiddenLabel()
-                            ->relationship()
-                            ->orderColumn('sort_order')
-                            ->reorderable()
-                            ->grid(4)
-                            ->defaultItems(0)
-                            ->addActionLabel('Agregar foto')
-                            ->schema([
-                                FileUpload::make('path')->hiddenLabel()->image()->imageEditor()->required()
-                                    ->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('products')->maxSize(4096),
-                                TextInput::make('alt')->label('Texto alternativo')->maxLength(255),
-                            ]),
-                    ]),
-
-                Section::make('Video corto')
-                    ->description('Opcional. Se reproduce solo y en silencio en «Vitrina Social», «Descubre» y la ficha; la portada es la primera foto. Recomendado: vertical, de 5 a 30 segundos, MP4.')
-                    ->columnSpanFull()
-                    ->collapsible()
-                    ->schema([
-                        FileUpload::make('video_path')->hiddenLabel()
-                            ->acceptedFileTypes(['video/mp4', 'video/webm', 'video/quicktime'])
-                            ->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('products/videos')->maxSize(25600)
-                            ->helperText('Máximo 25 MB. Formatos: MP4, WebM o MOV (iPhone).'),
-                    ]),
-
+                // Lo que se usa poco, cerrado y lado a lado (en celular uno debajo del otro).
                 Section::make('Ficha técnica')
-                    ->columnSpanFull()
-                    ->collapsed()
+                    ->description('Características: batería, medidas, material…')
+                    ->columnSpan(['default' => 1, 'lg' => 2])
+                    ->compact()
+                    ->collapsible()
+                    ->collapsed(fn (?Product $record) => blank($record?->specifications))
                     ->schema([
                         Repeater::make('specifications')
                             ->hiddenLabel()
@@ -101,14 +112,48 @@ class ProductForm
                     ]),
 
                 Section::make('SEO')
-                    ->columns(2)
-                    ->columnSpanFull()
+                    ->description('Cómo sale en Google.')
+                    ->columnSpan(['default' => 1, 'lg' => 1])
+                    ->compact()
+                    ->collapsible()
                     ->collapsed()
                     ->schema([
                         TextInput::make('seo_title')->label('Título SEO')->maxLength(70),
-                        TextInput::make('seo_description')->label('Descripción SEO')->maxLength(160),
+                        Textarea::make('seo_description')->label('Descripción SEO')->rows(2)->autosize()->maxLength(160),
                     ]),
             ]);
+    }
+
+    /** Resumen del producto: código, estado, precio, variantes y enlace a la tienda. */
+    private static function summary(?Product $record): HtmlString
+    {
+        if ($record === null) {
+            return new HtmlString('');
+        }
+
+        $price = $record->storePrice() ?? $record->variants()->where('is_active', true)->min('price');
+        $variants = $record->variants()->where('is_active', true)->count();
+        $color = match ($record->status) {
+            ProductStatus::Published => '#16a34a',
+            ProductStatus::Archived, ProductStatus::Rejected => '#6b7280',
+            ProductStatus::OutOfStock, ProductStatus::Paused => '#d97706',
+            default => '#6366f1',
+        };
+        $row = fn (string $label, string $value): string => '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgb(127 127 127 / .15)"><span style="opacity:.65">'.$label.'</span><span style="font-weight:600;text-align:right">'.$value.'</span></div>';
+
+        $html = '<div style="font-size:13px">'
+            .'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px">'
+            .'<span style="font-family:ui-monospace,monospace;opacity:.75">'.e((string) $record->code).'</span>'
+            .'<span style="background:'.$color.'1f;color:'.$color.';border-radius:999px;padding:2px 10px;font-weight:700;font-size:12px">'.e($record->status->getLabel()).'</span></div>'
+            .$row('Precio en la tienda', $price !== null ? e(Fields::cop((int) $price)) : '<span style="color:#d97706">Sin precio</span>')
+            .$row('Variantes', (string) $variants)
+            .$row('Fotos', (string) $record->images()->count());
+
+        if ($record->status === ProductStatus::Published) {
+            $html .= '<a href="'.e($record->storeUrl()).'" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-weight:600;color:var(--primary-600)">Ver en la tienda ↗</a>';
+        }
+
+        return new HtmlString($html.'</div>');
     }
 
     public static function brandSelect(): Select

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Catalog\Actions\ApplySuggestedPrice;
+use App\Domain\Catalog\Actions\SyncProductPhotos;
 use App\Domain\Catalog\CatalogRuleException;
 use App\Enums\ProductStatus;
 use App\Filament\Resources\Products\Pages\EditProduct;
@@ -120,4 +121,39 @@ it('publica con precio sugerido usando la ganancia en pesos recién escrita, sin
     expect($product->status)->toBe(ProductStatus::Published)
         ->and($product->margin_amount)->toBe(10_000)
         ->and($product->defaultVariant->price)->toBe(37_000);
+});
+
+it('la ficha muestra el resumen al lado y guarda sin perder las fotos ni su orden', function () {
+    actingAsRole('admin', ['is_vat_responsible' => false]);
+    $product = pricedProduct();
+    $first = $product->images()->create(['path' => 'products/a.jpg', 'alt' => 'Frente', 'sort_order' => 1]);
+    $product->images()->create(['path' => 'products/b.jpg', 'sort_order' => 2]);
+
+    Livewire::test(EditProduct::class, ['record' => $product->id])
+        ->assertOk()
+        ->assertSee('Resumen')
+        ->assertSee('Precio en la tienda')
+        ->assertSee('Suelta varias a la vez')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($product->images()->pluck('path')->all())->toBe(['products/a.jpg', 'products/b.jpg'])
+        ->and($first->fresh()->alt)->toBe('Frente');
+});
+
+it('las fotos se guardan en el orden de la zona de fotos: reordenar, quitar y agregar', function () {
+    actingAsRole('admin');
+    $product = pricedProduct();
+    $front = $product->images()->create(['path' => 'products/a.jpg', 'alt' => 'Frente', 'sort_order' => 1]);
+    $product->images()->create(['path' => 'products/b.jpg', 'sort_order' => 2]);
+    $product->images()->create(['path' => 'products/c.jpg', 'sort_order' => 3]);
+
+    app(SyncProductPhotos::class)->handle($product, ['products/c.jpg', 'products/new.jpg', 'products/a.jpg']);
+
+    expect($product->images()->pluck('path')->all())->toBe(['products/c.jpg', 'products/new.jpg', 'products/a.jpg'])
+        ->and($front->fresh()->alt)->toBe('Frente')
+        ->and($front->fresh()->sort_order)->toBe(3);
+
+    app(SyncProductPhotos::class)->handle($product, []);
+    expect($product->images()->count())->toBe(0);
 });
