@@ -151,18 +151,20 @@ it('la página de seguimiento deja el pedido abierto para seguir sumando', funct
     expect(app(BuyerProfile::class)->openOrderToken())->toBe($order->tracking_token);
 });
 
-it('«Entregar en» guarda la zona y la ficha muestra envío y tiempo de llegada', function () {
+it('«Entregar en» guarda la zona y la ficha muestra la entrega sin el valor del domicilio (D-52)', function () {
     $variant = sellableVariant(price: 50_000);
     $zone = ShippingZone::factory()->create(['name' => 'Jamundí', 'fee' => 9_000, 'delivery_estimate' => '24 horas']);
 
     Livewire::test(DeliveryPicker::class)
+        ->assertDontSee('$9.000')
         ->call('choose', $zone->id)
         ->assertDispatched('delivery-updated')
-        ->assertSee('Jamundí');
+        ->assertSee('Jamundí')
+        ->assertSee('El valor del domicilio lo ves al confirmar tu pedido.');
 
     Livewire::test(AddToCart::class, ['product' => $variant->product])
-        ->assertSee('Envío a Jamundí')
-        ->assertSee('$9.000')
+        ->assertSee('Entrega a domicilio en Jamundí')
+        ->assertDontSee('$9.000')
         ->assertSee('24 horas');
 });
 

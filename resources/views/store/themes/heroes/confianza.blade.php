@@ -154,7 +154,7 @@
         <ol class="cf-steps" aria-label="Así compras">
             <li><span>1</span>Eliges tus productos</li>
             <li><span>2</span>Te confirmamos disponibilidad</li>
-            <li><span>3</span>Pagas y lo recibes en casa</li>
+            <li><span>3</span>Eliges cómo pagar (contra entrega, transferencia u otro medio) y te lo entregamos lo antes posible</li>
         </ol>
     </div>
 </section>

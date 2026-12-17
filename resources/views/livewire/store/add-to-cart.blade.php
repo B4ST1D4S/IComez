@@ -23,7 +23,8 @@
         @else
             <p class="mt-1 flex items-center gap-1.5 text-sm text-ink-600">
                 <x-heroicon-o-truck class="size-4 text-volt-600"/>
-                Envío a {{ $deliveryZone->name }}: <strong class="font-semibold">{{ \App\Support\Money::format($deliveryFee) }}</strong>{{ $deliveryZone->delivery_estimate ? ' · llega en '.$deliveryZone->delivery_estimate : '' }}
+                {{-- El valor del domicilio se ve al confirmar el pedido (D-52). --}}
+                Entrega a domicilio en {{ $deliveryZone->name }}{{ $deliveryZone->delivery_estimate ? ' · llega en '.$deliveryZone->delivery_estimate : '' }}
             </p>
             @if ($missing = \App\Support\StorePromo::missingForFreeShipping($deliveryZone, (int) $selected->price))
                 <p class="mt-1 text-xs font-medium text-emerald-700">Agrega {{ \App\Support\Money::format($missing) }} más a tu pedido y el domicilio es GRATIS.</p>

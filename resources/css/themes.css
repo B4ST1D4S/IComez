@@ -1286,8 +1286,9 @@
 .cf-trust-grid b { display: block; font-size: 0.88rem; line-height: 1.25; color: var(--color-ink-950); }
 .cf-trust-grid small { display: block; margin-top: 0.2rem; font-size: 0.76rem; line-height: 1.4; color: var(--color-ink-500); }
 .cf-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem 1.5rem; margin-top: 1rem; font-size: 0.82rem; color: var(--color-ink-600); }
-.cf-steps li { display: flex; align-items: center; gap: 0.45rem; }
-.cf-steps span { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: var(--color-on-brand); background: linear-gradient(135deg, var(--color-brand-from), var(--color-brand-to)); }
+.cf-steps li { display: flex; align-items: flex-start; gap: 0.45rem; line-height: 1.4; }
+@media (max-width: 767px) { .cf-steps { flex-direction: column; align-items: stretch; max-width: 22rem; margin-inline: auto; } }
+.cf-steps span { flex-shrink: 0; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: var(--color-on-brand); background: linear-gradient(135deg, var(--color-brand-from), var(--color-brand-to)); }
 
 @media (prefers-reduced-motion: reduce) {
     .cf-dot::after { animation: none; }
