@@ -36,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property StorePalette $store_palette
  * @property ChristmasPalette $christmas_palette Colores del estilo Navidad (D-48)
  * @property bool $show_promo_bar Franja superior de la tienda visible (D-51)
+ * @property ?list<string> $store_priority_keywords Palabras de la última lista «Primero en la tienda» (D-53)
  * @property StoreTheme $store_theme
  * @property ?array<string, mixed> $social_settings Botones sociales y «Descubre» (ADR-020)
  * @property ?list<string> $allowed_palettes
@@ -90,6 +91,7 @@ class Organization extends Model
             'store_palette' => StorePalette::class,
             'christmas_palette' => ChristmasPalette::class,
             'show_promo_bar' => 'boolean',
+            'store_priority_keywords' => 'array',
             'store_theme' => StoreTheme::class,
             'social_settings' => 'array',
             'allowed_palettes' => 'array',

@@ -79,7 +79,7 @@ class StoreSections
 
         return match ($section->type) {
             StoreSectionType::NewArrivals => $query->latest('published_at')->limit($limit)->get(),
-            StoreSectionType::Featured => $this->storefront->seasonFirst($query->where('is_featured', true))->latest('published_at')->limit($limit)->get(),
+            StoreSectionType::Featured => $this->storefront->seasonFirst($query->where('is_featured', true)->rankedFirst())->latest('published_at')->limit($limit)->get(),
             StoreSectionType::OnSale => $query->whereHas('variants', fn (Builder $variants) => $variants->where('is_active', true)
                 ->whereNotNull('price')->whereColumn('compare_at_price', '>', 'price'))->latest('published_at')->limit($limit)->get(),
             StoreSectionType::Category => $section->category === null ? new Collection : $query
@@ -142,7 +142,7 @@ class StoreSections
 
         if ($products->count() < $limit) {
             $fill = (clone $query)->whereNotIn('products.id', $products->modelKeys())
-                ->orderByDesc('is_featured')->latest('published_at')->limit($limit - $products->count())->get();
+                ->rankedFirst()->orderByDesc('is_featured')->latest('published_at')->limit($limit - $products->count())->get();
             $products = $products->merge($fill);
         }
 

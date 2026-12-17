@@ -150,6 +150,11 @@ class Catalog extends Component
             $query->where('status', 'published');
         }
 
+        // Orden de la vitrina (D-53): con «Destacados» los productos con puesto van primero.
+        if ($this->sort === 'relevancia') {
+            $query->rankedFirst();
+        }
+
         match (true) {
             $this->sort === 'nuevos' => $query->latest('published_at'),
             $this->sort === 'menor-precio' => $query->orderBy($priceSubquery),

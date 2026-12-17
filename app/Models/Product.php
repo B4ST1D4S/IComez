@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\Storage;
  * @property ?string $seo_title
  * @property ?string $seo_description
  * @property bool $is_featured
+ * @property ?int $store_rank Puesto en la vitrina: 1 sale primero; vacío = orden de siempre (D-53)
  * @property ?array<int, array{label: string, value: string}> $specifications
  * @property ?Carbon $published_at
  * @property ?Carbon $auto_paused_at Agotado automático por el proveedor (ADR-018)
@@ -102,6 +103,7 @@ class Product extends Model
             'shipping_included' => 'integer',
             'extra_cost' => 'integer',
             'is_featured' => 'boolean',
+            'store_rank' => 'integer',
             'published_at' => 'datetime',
             'auto_paused_at' => 'datetime',
         ];
@@ -150,6 +152,15 @@ class Product extends Model
     }
 
     /** @param Builder<Product> $query */
+    /**
+     * Orden de la vitrina (D-53): primero los productos con puesto (1, 2, 3…); los demás
+     * siguen con el orden que se agregue después.
+     */
+    public function scopeRankedFirst(Builder $query): void
+    {
+        $query->orderByRaw('products.store_rank is null')->orderBy('products.store_rank');
+    }
+
     public function scopeVisibleInStore(Builder $query): void
     {
         $query->whereIn('status', [ProductStatus::Published->value, ProductStatus::OutOfStock->value]);

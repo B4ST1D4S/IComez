@@ -52,6 +52,9 @@ class ProductsTable
                     ->description(fn (Product $record) => $record->code.($record->reference ? ' · Ref. '.$record->reference : '').($record->category ? ' · '.$record->category->name : '')),
                 ...array_map(fn (TextColumn $column) => $column->hidden(fn ($livewire) => ProductQuickEdit::isOn($livewire)), self::pricingColumns()),
                 TextColumn::make('status')->label('Estado')->badge()->sortable(),
+                TextColumn::make('store_rank')->label('Puesto')->sortable()->alignCenter()->badge()->color('primary')
+                    ->formatStateUsing(fn (?int $state) => $state !== null ? 'Nº '.$state : null)->placeholder('—')
+                    ->tooltip('Puesto en la tienda (botón «Primero en la tienda»). Vacío = orden de siempre.')->toggleable(),
                 TextColumn::make('brand.name')->label('Marca')->sortable()->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_featured')->label('Destacado')->boolean()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')->label('Actualizado')->since()->sortable()->toggleable(isToggledHiddenByDefault: true),

@@ -19,7 +19,7 @@ class HomeController extends Controller
             'sections' => $sections->forHome(),
             'categories' => $storefront->navigationCategories(),
             // Con temporada activa (p. ej. Juguetes), la portada muestra primero esos productos.
-            'heroProducts' => $storefront->seasonFirst($storefront->productQuery())->orderByDesc('is_featured')->latest('published_at')->limit(4)->get(),
+            'heroProducts' => $storefront->seasonFirst($storefront->productQuery()->rankedFirst())->orderByDesc('is_featured')->latest('published_at')->limit(4)->get(),
         ]);
     }
 }
