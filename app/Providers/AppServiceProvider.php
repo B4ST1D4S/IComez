@@ -10,6 +10,8 @@ use App\Support\Permissions;
 use App\Support\ShopperKey;
 use App\Support\StorePromo;
 use App\Support\SystemStatus;
+use Filament\Forms\Components\Textarea;
+use Filament\Schemas\Components\Section;
 use Filament\Tables\Table;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Database\Eloquent\Model;
@@ -60,6 +62,11 @@ class AppServiceProvider extends ServiceProvider
             ->paginationPageOptions([25, 50, 100, 200, 300, 500, 800, 1000])
             ->defaultPaginationPageOption(100)
             ->persistInSession());
+
+        // Formularios del panel (D-50): secciones compactas (menos relleno, más contenido a la vista,
+        // sobre todo en celular) y cajas de texto que empiezan pequeñas y crecen al escribir.
+        Section::configureUsing(fn (Section $section) => $section->compact());
+        Textarea::configureUsing(fn (Textarea $textarea) => $textarea->autosize());
 
         Password::defaults(fn () => $this->app->isProduction()
             ? Password::min(12)->mixedCase()->numbers()->uncompromised()

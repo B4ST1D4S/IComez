@@ -12,6 +12,8 @@
     $viewer = auth()->user();
     // «Vende con nosotros» se invita a todos menos a quien ya es vendedor (tiene su portal).
     $inviteSellers = ! ($viewer?->hasRole('seller') ?? false);
+    // La franja superior se puede ocultar desde Estilo de la tienda (D-51).
+    $showPromoBar = $storefront->organization()?->show_promo_bar ?? true;
     // Tema visual (ADR-019): el Original no agrega atributo, así se ve exactamente como siempre.
     $storeTheme = \App\Support\ActiveStoreTheme::get();
     $previewTheme = $appearance->previewThemeFor($viewer);
@@ -142,8 +144,8 @@
             x-data="{ hidden: false, lastY: 0 }"
             x-on:scroll.window.throttle.80ms="const y = window.scrollY; hidden = y > 160 && y > lastY && ! window.matchMedia('(min-width: 1024px)').matches; lastY = y"
             x-bind:class="hidden && '-translate-y-full'">
-        {{-- Franja publicitaria (todos los estilos): domicilio gratis según las zonas y «Vende con nosotros». --}}
-        @if ($freeShipping || $inviteSellers)
+        {{-- Franja publicitaria (todos los estilos): domicilio gratis según las zonas y «Vende con nosotros». Se oculta desde el panel (D-51). --}}
+        @if ($showPromoBar && ($freeShipping || $inviteSellers))
             <div class="st-promo-bar brand-gradient text-[12px] font-semibold sm:text-[13px]">
                 <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-1.5 sm:px-6 lg:px-8">
                     {{-- Texto completo (sin cortar): en celular baja a dos líneas. --}}

@@ -242,3 +242,47 @@ it('el administrador cambia los colores de Navidad desde el panel (D-48)', funct
 it('la nieve y los colores de Navidad no salen con otros estilos (D-48)', function () {
     $this->get('/')->assertOk()->assertDontSee('xm-snow', false)->assertDontSee('data-xmas', false);
 });
+
+it('Vitrina Confianza muestra de entrada buscador, ofertas reales, tendencia y sellos de compra segura (D-51)', function () {
+    $admin = themeStaff('admin');
+    foreach (StoreSections::suggested() as $attributes) {
+        StoreSection::query()->create($attributes);
+    }
+    $deal = sellableVariant(price: 80_000);
+    $deal->update(['compare_at_price' => 100_000]);
+    $regular = sellableVariant(price: 30_000);
+    app(StoreThemes::class)->publishTheme($this->organization, StoreTheme::Trust, $admin);
+
+    $this->get('/')->assertOk()
+        ->assertSee('data-theme="confianza"', false)
+        ->assertSee('Directo del importador')
+        ->assertSee('¿Qué estás buscando hoy?')
+        ->assertSee('Ofertas')
+        ->assertSee('Tendencia')
+        ->assertSee('Hasta <b>-20%</b>', false)
+        ->assertSee($deal->product->name)
+        ->assertSee($regular->product->name)
+        ->assertSee('Pagas cuando confirmamos')
+        ->assertSee('Personas reales que te atienden por WhatsApp.')
+        ->assertDontSee('· NIT');
+
+    $this->organization->forceFill(['legal_name' => 'IComez S.A.S.', 'tax_id' => '901234567-1'])->save();
+    $this->get('/')->assertOk()->assertSee('IComez S.A.S. · NIT 901234567-1');
+});
+
+it('la franja superior se oculta y se vuelve a mostrar con un clic desde Estilo de la tienda (D-51)', function () {
+    $admin = themeStaff('admin');
+
+    $this->get('/')->assertOk()->assertSee('st-promo-bar', false);
+
+    $this->actingAs($admin);
+    Livewire::test(ManageStoreSections::class)->callAction('promoBar')->assertHasNoActionErrors();
+    expect(Organization::query()->find($this->organization->id)->show_promo_bar)->toBeFalse();
+
+    auth()->logout();
+    $this->get('/')->assertOk()->assertDontSee('st-promo-bar', false);
+
+    $this->actingAs($admin);
+    Livewire::test(ManageStoreSections::class)->callAction('promoBar');
+    expect(Organization::query()->find($this->organization->id)->show_promo_bar)->toBeTrue();
+});

@@ -66,21 +66,21 @@ class CommercialSettings extends Page
         return $schema
             ->statePath('data')
             ->model($this->organization())
-            ->columns(2)
+            ->columns(['default' => 1, 'lg' => 2])
             ->components([
+                // Lado a lado (D-50): «Precios» ya no queda sola con media pantalla vacía.
                 Section::make('Impuestos')
-                    ->description('Confírmalo con tu contador (decisión D-05/D-06). Sin este dato no se pueden calcular precios ni publicar.')
-                    ->columnSpanFull()
+                    ->description('Confírmalo con tu contador (D-05/D-06). Sin este dato no se calculan precios.')
                     ->schema([
                         ToggleButtons::make('is_vat_responsible')->label('¿IComez es responsable de IVA?')
                             ->boolean('Sí, cobra y descuenta IVA', 'No es responsable de IVA')
                             ->inline()
                             ->required()
-                            ->helperText('Si es responsable, el IVA que cobra el proveedor se descuenta y se suma el IVA de venta. Si no, el IVA del proveedor es parte del costo.'),
+                            ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Si es responsable, el IVA que cobra el proveedor se descuenta y se suma el IVA de venta. Si no, el IVA del proveedor es parte del costo.'),
                     ]),
 
                 Section::make('Precios')
-                    ->columns(2)
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         Select::make('price_rounding')->label('Redondeo del precio al público')
                             ->options(PriceRounding::class)->required()->native(false)
@@ -92,7 +92,7 @@ class CommercialSettings extends Page
                 Section::make('Medios de pago en la tienda')
                     ->description('Qué opciones ve el cliente al pedir. «Pronto» las anuncia sin dejarlas elegir; se activan cuando estén integradas. Siempre debe quedar al menos un medio activo.')
                     ->columnSpanFull()
-                    ->columns(2)
+                    ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
                     ->schema([
                         ToggleButtons::make('payment_options.bank_transfer')->label('Transferencia o Nequi')
                             ->options([PaymentOptions::ACTIVE => 'Activa', PaymentOptions::HIDDEN => 'Oculta'])->inline()->required(),
@@ -128,11 +128,12 @@ class CommercialSettings extends Page
                     ->schema([
                         ToggleButtons::make('commission_basis')->label('La comisión se calcula')
                             ->options(CommissionBasis::class)->inline()->required()->columnSpanFull()
-                            ->helperText('Sobre la ganancia: venta − IVA − costo del proveedor − gastos (flete, empaque, pasarela, envío incluido, otros) − descuentos − mensajería que asume la tienda. Si no hay ganancia, no hay comisión. Aplica a los pedidos nuevos; los anteriores conservan su base.'),
+                            ->helperText('Aplica a los pedidos nuevos.')
+                            ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Sobre la ganancia: venta − IVA − costo del proveedor − gastos (flete, empaque, pasarela, envío incluido, otros) − descuentos − mensajería que asume la tienda. Si no hay ganancia, no hay comisión. Los pedidos anteriores conservan su base.'),
                         Fields::percent('default_commission_rate', '% de comisión general')
                             ->helperText('Vacío = sin comisión hasta definirla. Cada vendedor puede tener su propio %.'),
                         TextInput::make('referral_days')->label('Días que dura el enlace')->numeric()->integer()->minValue(1)->maxValue(180)->required()
-                            ->helperText('Si el cliente compra dentro de estos días después de entrar por el enlace, la venta es del vendedor.'),
+                            ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Si el cliente compra dentro de estos días después de entrar por el enlace, la venta es del vendedor.'),
                     ]),
 
                 Section::make('Automatización')
@@ -157,7 +158,7 @@ class CommercialSettings extends Page
                         TextInput::make('bank_account_document')->label('NIT o cédula del titular')->maxLength(30),
                         TextInput::make('nequi_number')->label('Nequi')->tel()->maxLength(15)->placeholder('3001234567'),
                         TextInput::make('bre_b_key')->label('Llave Bre-B')->maxLength(80)->placeholder('3001234567 o @icomez')
-                            ->helperText('La que registraste en tu banco: celular, cédula, correo o alfanumérica (@...). El cliente puede transferir desde cualquier banco o billetera.'),
+                            ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'La que registraste en tu banco: celular, cédula, correo o alfanumérica (@...). El cliente puede transferir desde cualquier banco o billetera.'),
                     ]),
 
                 Section::make('Contacto de la tienda')

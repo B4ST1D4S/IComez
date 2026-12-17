@@ -24,9 +24,10 @@ enum StoreTheme: string implements HasDescription, HasLabel
     case BlackFriday = 'blackfriday';
     case SocialShowcase = 'social';
     case Christmas = 'navidad';
+    case Trust = 'confianza';
 
     /** Versión del diseño de cada tema: sube cuando cambia su hoja de estilos. */
-    public const VERSION = '2.1';
+    public const VERSION = '2.2';
 
     public function getLabel(): string
     {
@@ -39,6 +40,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::BlackFriday => 'Black Friday',
             self::SocialShowcase => 'Vitrina Social',
             self::Christmas => 'Navidad Premium',
+            self::Trust => 'Vitrina Confianza',
         };
     }
 
@@ -53,6 +55,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::BlackFriday => '06',
             self::SocialShowcase => '07',
             self::Christmas => '08',
+            self::Trust => '09',
         };
     }
 
@@ -67,6 +70,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::BlackFriday => 'Temporada de ofertas con estilo neón: violeta profundo y verde lima, títulos en 3D y letra pixelada, oferta estrella en vidrio, «Ahorras $», cuenta regresiva real y franja de ofertas.',
             self::SocialShowcase => 'Catálogo tipo red social: historias de categorías, tarjetas verticales a pantalla, me gusta, guardar y compartir sobre la foto; al tocar un producto se abre en el feed «Descubre».',
             self::Christmas => 'Temporada navideña de lujo: nieve que cae de verdad, copos dorados con brillo, esferas que se mecen, luces que bajan, letra manuscrita en oro y cuenta regresiva a Navidad. Colores: borgoña, rojo, verde pino o noche, siempre con oro.',
+            self::Trust => 'Limpio y claro, estilo iPhone: de entrada muestra ofertas, lo que está en tendencia y lo nuevo, con buscador grande, accesos rápidos, sellos de compra segura y WhatsApp siempre a la mano.',
         };
     }
 
@@ -82,6 +86,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::BlackFriday => 'Black Friday, Cyber Monday y liquidaciones.',
             self::SocialShowcase => 'Vender desde el celular a un público joven y de redes.',
             self::Christmas => 'Diciembre: regalos, Novenas y temporada navideña.',
+            self::Trust => 'Tienda nueva que necesita generar confianza y vender desde el primer vistazo.',
         };
     }
 
@@ -103,6 +108,7 @@ enum StoreTheme: string implements HasDescription, HasLabel
             self::BlackFriday => ['Neón violeta y lima', 'Oferta estrella', 'Cuenta regresiva'],
             self::SocialShowcase => ['Historias', 'Tarjetas verticales', 'Me gusta y guardar'],
             self::Christmas => ['Nieve en movimiento', 'Oro con brillo', '4 combinaciones de color'],
+            self::Trust => ['Ofertas de entrada', 'Compra segura', 'Estilo iPhone'],
         };
     }
 }

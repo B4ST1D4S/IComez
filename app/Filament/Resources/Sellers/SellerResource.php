@@ -89,7 +89,7 @@ class SellerResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([
+        return $schema->columns(['default' => 1, 'sm' => 2])->components([
             Fields::percent('commission_rate', '% de comisión propio')
                 ->helperText('Vacío = el % general de Configuración comercial. Aplica a pedidos nuevos.'),
             TextInput::make('referral_code')->label('Código del enlace')->required()->maxLength(24)

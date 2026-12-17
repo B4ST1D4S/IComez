@@ -24,12 +24,14 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Exceptions\Halt;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
@@ -50,94 +52,96 @@ class CreateOrder extends CreateRecord
     public function form(Schema $schema): Schema
     {
         return $schema
-            ->columns(3)
+            ->columns(['default' => 1, 'lg' => 3])
             ->components([
-                Section::make('Productos')
-                    ->columnSpan(2)
-                    ->schema([
-                        Textarea::make('chat_message')->label('Pegar el mensaje de WhatsApp (opcional)')->rows(3)
-                            ->placeholder('Pega aquí el mensaje que te envió el cliente desde «Terminar por WhatsApp»: los productos se llenan solos.')
-                            ->live(onBlur: true)->dehydrated(false)
-                            ->afterStateUpdated(function (?string $state, Set $set): void {
-                                $parsed = ChatOrderParser::parse((string) $state);
+                // Izquierda: todo lo que se llena, en orden. Derecha: el resumen, que acompaña al bajar (D-50).
+                Group::make([
+                    Section::make('Productos')
+                        ->schema([
+                            Textarea::make('chat_message')->label('Pegar el mensaje de WhatsApp (opcional)')->rows(3)
+                                ->placeholder('Pega aquí el mensaje que te envió el cliente desde «Terminar por WhatsApp»: los productos se llenan solos.')
+                                ->live(onBlur: true)->dehydrated(false)
+                                ->afterStateUpdated(function (?string $state, Set $set): void {
+                                    $parsed = ChatOrderParser::parse((string) $state);
 
-                                if ($parsed['items'] !== []) {
-                                    $set('items', $parsed['items']);
-                                }
+                                    if ($parsed['items'] !== []) {
+                                        $set('items', $parsed['items']);
+                                    }
 
-                                if ($parsed['unknown'] !== []) {
-                                    Notification::make()->warning()->title('No encontré: '.implode(', ', $parsed['unknown']))->send();
-                                }
-                            }),
-                        Repeater::make('items')->label('Productos')->required()->minItems(1)->defaultItems(1)
-                            ->columns(6)->reorderable(false)->live()
-                            ->addActionLabel('Agregar producto')
-                            ->schema([
-                                Select::make('product_variant_id')->label('Producto')->required()->columnSpan(5)
-                                    ->searchable()
-                                    ->getSearchResultsUsing(fn (string $search) => self::variantOptions($search))
-                                    ->getOptionLabelUsing(fn ($value) => self::variantLabel(ProductVariant::query()->with('product')->find($value)))
-                                    ->live()
-                                    ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
-                                TextInput::make('quantity')->label('Cant.')->numeric()->integer()->minValue(1)->maxValue(999)->default(1)->required()->live(onBlur: true),
-                            ]),
-                    ]),
+                                    if ($parsed['unknown'] !== []) {
+                                        Notification::make()->warning()->title('No encontré: '.implode(', ', $parsed['unknown']))->send();
+                                    }
+                                }),
+                            Repeater::make('items')->label('Productos')->required()->minItems(1)->defaultItems(1)
+                                ->columns(['default' => 6, 'sm' => 6])->reorderable(false)->live()
+                                ->addActionLabel('Agregar producto')
+                                ->schema([
+                                    Select::make('product_variant_id')->label('Producto')->required()->columnSpan(['default' => 4, 'sm' => 5])
+                                        ->searchable()
+                                        ->getSearchResultsUsing(fn (string $search) => self::variantOptions($search))
+                                        ->getOptionLabelUsing(fn ($value) => self::variantLabel(ProductVariant::query()->with('product')->find($value)))
+                                        ->live()
+                                        ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
+                                    TextInput::make('quantity')->label('Cant.')->numeric()->integer()->minValue(1)->maxValue(999)->default(1)->required()->live(onBlur: true)
+                                        ->columnSpan(['default' => 2, 'sm' => 1]),
+                                ]),
+                        ]),
 
-                Section::make('Resumen')
-                    ->columnSpan(1)
-                    ->schema([
-                        Html::make(fn (Get $get) => self::summary($get)),
-                    ]),
+                    Section::make('Cliente')
+                        ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                        ->schema([
+                            ToggleButtons::make('channel')->label('¿Por dónde llegó?')->inline()->required()
+                                ->options(collect(SalesChannel::cases())->reject(fn (SalesChannel $channel) => in_array($channel, [SalesChannel::Web, SalesChannel::Admin], true))
+                                    ->mapWithKeys(fn (SalesChannel $channel) => [$channel->value => $channel->getLabel()]))
+                                ->default(SalesChannel::WhatsApp->value)
+                                ->columnSpan(['default' => 1, 'sm' => 2]),
+                            Select::make('seller_id')->label('Vendedor (opcional)')->searchable()
+                                ->options(fn () => User::role('seller')->where('organization_id', app(CurrentOrganization::class)->id())->where('is_active', true)->orderBy('name')->pluck('name', 'id'))
+                                ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Si el cliente llegó por un vendedor, el pedido y su comisión quedan a su nombre.'),
+                            TextInput::make('phone')->label('Celular')->tel()->required()->placeholder('300 123 4567')
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(fn (?string $state, Set $set, Get $get) => self::fillKnownCustomer($state, $set, $get))
+                                ->rule(fn () => function (string $attribute, mixed $value, \Closure $fail): void {
+                                    if (CheckoutData::normalizePhone((string) $value) === null) {
+                                        $fail('Escribe un celular colombiano válido de 10 dígitos.');
+                                    }
+                                })
+                                ->helperText('Si ya compró, se llenan sus datos.'),
+                            TextInput::make('name')->label('Nombre')->required()->minLength(3)->maxLength(120),
+                            TextInput::make('email')->label('Correo')->email()->maxLength(160),
+                        ]),
 
-                Section::make('Cliente')
-                    ->columns(3)
-                    ->columnSpanFull()
-                    ->schema([
-                        ToggleButtons::make('channel')->label('¿Por dónde llegó?')->inline()->required()
-                            ->options(collect(SalesChannel::cases())->reject(fn (SalesChannel $channel) => in_array($channel, [SalesChannel::Web, SalesChannel::Admin], true))
-                                ->mapWithKeys(fn (SalesChannel $channel) => [$channel->value => $channel->getLabel()]))
-                            ->default(SalesChannel::WhatsApp->value)
-                            ->columnSpan(2),
-                        Select::make('seller_id')->label('Vendedor (opcional)')->searchable()
-                            ->options(fn () => User::role('seller')->where('organization_id', app(CurrentOrganization::class)->id())->where('is_active', true)->orderBy('name')->pluck('name', 'id'))
-                            ->helperText('Si el cliente llegó por un vendedor, el pedido y su comisión quedan a su nombre.'),
-                        TextInput::make('phone')->label('Celular')->tel()->required()->placeholder('300 123 4567')
-                            ->live(onBlur: true)
-                            ->afterStateUpdated(fn (?string $state, Set $set, Get $get) => self::fillKnownCustomer($state, $set, $get))
-                            ->rule(fn () => function (string $attribute, mixed $value, \Closure $fail): void {
-                                if (CheckoutData::normalizePhone((string) $value) === null) {
-                                    $fail('Escribe un celular colombiano válido de 10 dígitos.');
-                                }
-                            })
-                            ->helperText('Si ya compró, se llenan sus datos.'),
-                        TextInput::make('name')->label('Nombre')->required()->minLength(3)->maxLength(120),
-                        TextInput::make('email')->label('Correo')->email()->maxLength(160),
-                    ]),
+                    Section::make('Entrega y pago')
+                        ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                        ->schema([
+                            Select::make('shipping_zone_id')->label('Zona de entrega')->required()->live()
+                                ->options(fn () => ShippingZone::query()->orderBy('sort_order')->orderBy('name')->get()
+                                    ->mapWithKeys(fn (ShippingZone $zone) => [$zone->id => $zone->name.' · '.Fields::cop($zone->fee).($zone->is_active ? '' : ' (inactiva en la tienda)')])),
+                            Fields::money('shipping_fee_override', 'Envío acordado (opcional)')->live(onBlur: true)
+                                ->helperText('Vacío = tarifa de la zona.'),
+                            Select::make('payment_method')->label('Pago')->required()->native(false)
+                                ->options([
+                                    PaymentMethod::BankTransfer->value => PaymentMethod::BankTransfer->getLabel(),
+                                    PaymentMethod::CashOnDelivery->value => PaymentMethod::CashOnDelivery->getLabel(),
+                                    PaymentMethod::Cash->value => PaymentMethod::Cash->getLabel(),
+                                ])
+                                ->default(PaymentMethod::BankTransfer->value),
+                            TextInput::make('address')->label('Dirección')->required()->minLength(5)->maxLength(200)->columnSpan(['default' => 1, 'sm' => 2]),
+                            TextInput::make('neighborhood')->label('Barrio')->maxLength(100),
+                            TextInput::make('address_details')->label('Apto, torre o referencia')->maxLength(150),
+                            Textarea::make('notes')->label('Notas del cliente')->rows(1)->maxLength(500)->columnSpan(['default' => 1, 'sm' => 2]),
+                            Checkbox::make('accepts_policy')->label('El cliente autorizó el tratamiento de sus datos para este pedido (Ley 1581)')
+                                ->accepted()->columnSpanFull()
+                                ->validationMessages(['accepted' => 'Confirma la autorización de datos del cliente.']),
+                        ]),
+                ])->columnSpan(['default' => 1, 'lg' => 2]),
 
-                Section::make('Entrega y pago')
-                    ->columns(3)
-                    ->columnSpanFull()
-                    ->schema([
-                        Select::make('shipping_zone_id')->label('Zona de entrega')->required()->live()
-                            ->options(fn () => ShippingZone::query()->orderBy('sort_order')->orderBy('name')->get()
-                                ->mapWithKeys(fn (ShippingZone $zone) => [$zone->id => $zone->name.' · '.Fields::cop($zone->fee).($zone->is_active ? '' : ' (inactiva en la tienda)')])),
-                        Fields::money('shipping_fee_override', 'Envío acordado (opcional)')->live(onBlur: true)
-                            ->helperText('Vacío = tarifa de la zona.'),
-                        Select::make('payment_method')->label('Pago')->required()->native(false)
-                            ->options([
-                                PaymentMethod::BankTransfer->value => PaymentMethod::BankTransfer->getLabel(),
-                                PaymentMethod::CashOnDelivery->value => PaymentMethod::CashOnDelivery->getLabel(),
-                                PaymentMethod::Cash->value => PaymentMethod::Cash->getLabel(),
-                            ])
-                            ->default(PaymentMethod::BankTransfer->value),
-                        TextInput::make('address')->label('Dirección')->required()->minLength(5)->maxLength(200)->columnSpan(2),
-                        TextInput::make('neighborhood')->label('Barrio')->maxLength(100),
-                        TextInput::make('address_details')->label('Apto, torre o referencia')->maxLength(150),
-                        Textarea::make('notes')->label('Notas del cliente')->rows(1)->maxLength(500)->columnSpan(2),
-                        Checkbox::make('accepts_policy')->label('El cliente autorizó el tratamiento de sus datos para este pedido (Ley 1581)')
-                            ->accepted()->columnSpanFull()
-                            ->validationMessages(['accepted' => 'Confirma la autorización de datos del cliente.']),
-                    ]),
+                Group::make([
+                    Section::make('Resumen')
+                        ->schema([
+                            Html::make(fn (Get $get) => self::summary($get)),
+                        ]),
+                ])->columnSpan(['default' => 1, 'lg' => 1])->extraAttributes(['class' => 'ic-follow']),
             ]);
     }
 

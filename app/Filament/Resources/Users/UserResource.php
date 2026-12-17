@@ -21,6 +21,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -89,11 +90,15 @@ class UserResource extends Resource
             ->label('Crear usuario')
             ->icon(Heroicon::OutlinedUserPlus)
             ->modalDescription('Se genera una contraseña segura que verás una sola vez para entregársela a la persona.')
+            ->modalWidth('2xl')
             ->schema([
-                TextInput::make('name')->label('Nombre')->required()->maxLength(120),
-                TextInput::make('email')->label('Correo (usuario para ingresar)')->email()->required()->maxLength(160),
-                TextInput::make('phone')->label('Celular')->tel()->maxLength(20)->helperText('Obligatorio para vendedores y clientes.'),
-                ...self::roleFields(),
+                // Dos columnas en computador, una en celular (D-50).
+                Grid::make(['default' => 1, 'sm' => 2])->schema([
+                    TextInput::make('name')->label('Nombre')->required()->maxLength(120),
+                    TextInput::make('email')->label('Correo (usuario para ingresar)')->email()->required()->maxLength(160),
+                    TextInput::make('phone')->label('Celular')->tel()->maxLength(20)->helperText('Obligatorio para vendedores y clientes.'),
+                    ...self::roleFields(),
+                ]),
                 self::deliveryField(),
             ])
             ->action(function (array $data, Action $action): void {
@@ -147,7 +152,7 @@ class UserResource extends Resource
         return [
             Select::make('role')->label('Rol')->required()->native(false)->live()
                 ->options(fn () => CreateUserAccount::assignableRoles(self::actor()))
-                ->helperText('«Personal» entra al panel con verificación en dos pasos. «Portal» entra por la tienda en «Ingresar».'),
+                ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: '«Personal» entra al panel con verificación en dos pasos. «Portal» entra por la tienda en «Ingresar».'),
             Select::make('supplier_id')->label('Proveedor')->native(false)->searchable()
                 ->options(fn () => Supplier::query()->orderBy('name')->pluck('name', 'id'))
                 ->visible(fn (Get $get) => $get('role') === 'supplier')

@@ -78,7 +78,8 @@ class StoreSectionResource extends Resource
 
                 FileUpload::make('image_path')->label('Imagen')->image()->imageEditor()
                     ->disk(StoreSection::IMAGE_DISK)->visibility(MediaStorage::uploadVisibility())->directory('store-sections')->maxSize(4096)
-                    ->helperText('Horizontal, mínimo 1600 px de ancho. Máx. 4 MB. En la portada, sin imagen se muestra un mosaico con tus productos.')
+                    ->helperText('Horizontal, mínimo 1600 px de ancho. Máx. 4 MB.')
+                    ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'En la portada, sin imagen se muestra un mosaico con tus productos.')
                     ->visible(fn (Get $get) => $type($get)?->hasImage() ?? false)
                     ->columnSpanFull(),
 
@@ -100,7 +101,7 @@ class StoreSectionResource extends Resource
                     ->visible(fn (Get $get) => ($type($get)?->showsProducts() ?? false) || $type($get) === StoreSectionType::Categories),
 
                 Section::make('Publicación')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 3])
                     ->columnSpanFull()
                     ->schema([
                         Toggle::make('is_active')->label('Visible en la tienda')->default(true)->inline(false),

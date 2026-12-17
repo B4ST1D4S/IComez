@@ -1165,3 +1165,131 @@
     [data-theme='navidad'] .btn-primary::after { animation: none !important; }
     .xm-rain { display: none; }
 }
+
+/* ============================================================================
+   09 · VITRINA CONFIANZA (D-51) — limpio y claro, con aire de iPhone: vidrio esmerilado,
+   esquinas grandes, sombras suaves y letra del sistema. Ofertas, tendencia y nuevo desde
+   la portada, buscador grande y sellos de compra segura. Diseño propio de IComez.
+   ========================================================================== */
+[data-theme='confianza'] {
+    --cf-font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --cf-radius: 1.5rem;
+    --cf-card: var(--color-surface);
+    --cf-line: color-mix(in oklab, var(--color-ink-200) 70%, transparent);
+    --cf-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px -12px rgb(0 0 0 / 0.12);
+}
+[data-theme='confianza'] body { font-family: var(--cf-font); background-color: color-mix(in oklab, var(--color-ink-100) 55%, var(--color-ink-50)); }
+[data-theme='confianza'] .st-header { background: color-mix(in oklab, var(--color-surface) 72%, transparent); backdrop-filter: blur(20px) saturate(1.8); }
+[data-theme='confianza'] .st-search input { border-color: transparent; background: color-mix(in oklab, var(--color-ink-200) 45%, transparent); }
+[data-theme='confianza'] .st-catnav a { border-radius: 999px; }
+[data-theme='confianza'] .card,
+[data-theme='confianza'] .st-cat { border-radius: var(--cf-radius); border-color: var(--cf-line); box-shadow: var(--cf-shadow); }
+[data-theme='confianza'] .st-card-media { border-radius: calc(var(--cf-radius) - 0.25rem) calc(var(--cf-radius) - 0.25rem) 0 0; }
+[data-theme='confianza'] .st-card-body { border-top-color: transparent; }
+[data-theme='confianza'] .st-heading { font-family: var(--cf-font); font-weight: 700; letter-spacing: -0.025em; }
+[data-theme='confianza'] .btn-primary { border-radius: 999px; box-shadow: 0 8px 20px -10px var(--color-volt-500); }
+[data-theme='confianza'] .btn-ghost { border-radius: 999px; }
+
+/* Los beneficios ya van en la portada (sellos de compra segura): la sección suelta no se repite. */
+[data-theme='confianza'] .st-benefits { display: none; }
+
+/* Portada */
+.cf-hero { max-width: 80rem; margin: 0 auto; padding: 1.25rem 1rem 0.5rem; }
+@media (min-width: 640px) { .cf-hero { padding: 2.5rem 1.5rem 1rem; } }
+@media (min-width: 1024px) { .cf-hero { padding: 3rem 2rem 1rem; } }
+/* Celular: texto, vitrina y botones (los productos se ven de entrada). Computador: texto y botones a la izquierda, vitrina a la derecha. */
+.cf-hero-grid { display: grid; gap: 1.1rem; grid-template-areas: 'intro' 'showcase' 'ctas'; }
+.cf-intro { grid-area: intro; min-width: 0; }
+.cf-showcase { grid-area: showcase; }
+.cf-ctas { grid-area: ctas; }
+@media (min-width: 1024px) {
+    .cf-hero-grid { grid-template-columns: 1fr 1.05fr; grid-template-rows: auto 1fr; gap: 0 3.5rem; grid-template-areas: 'intro showcase' 'ctas showcase'; }
+    .cf-intro { align-self: end; padding-top: 1rem; }
+    .cf-ctas { align-self: start; }
+}
+
+.cf-chip { display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.4rem 0.9rem 0.4rem 0.75rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; color: var(--color-volt-700); background: color-mix(in oklab, var(--color-volt-500) 12%, var(--color-surface)); border: 1px solid color-mix(in oklab, var(--color-volt-500) 22%, transparent); }
+.dark .cf-chip { color: var(--color-volt-300); }
+.cf-dot { position: relative; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: #34c759; }
+.cf-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: cf-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
+@keyframes cf-ping { 75%, 100% { transform: scale(2.6); opacity: 0; } }
+
+.cf-title { margin-top: 1rem; font-family: var(--cf-font); font-weight: 700; font-size: clamp(2.1rem, 5.2vw, 3.9rem); line-height: 1.04; letter-spacing: -0.035em; color: var(--color-ink-950); text-wrap: balance; }
+.cf-text { margin-top: 0.9rem; max-width: 34rem; font-size: 1.02rem; line-height: 1.6; color: var(--color-ink-500); }
+@media (max-width: 639px) { .cf-title { margin-top: 0.75rem; font-size: 1.85rem; } .cf-text { margin-top: 0.6rem; font-size: 0.92rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
+
+.cf-search { position: relative; display: none; align-items: center; margin-top: 1.4rem; max-width: 34rem; padding: 0.35rem; border-radius: 999px; background: var(--cf-card); border: 1px solid var(--cf-line); box-shadow: var(--cf-shadow); transition: box-shadow 0.2s, border-color 0.2s; }
+@media (min-width: 768px) { .cf-search { display: flex; } }
+.cf-search:focus-within { border-color: var(--color-volt-500); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-volt-500) 18%, transparent), var(--cf-shadow); }
+.cf-search-icon { width: 1.25rem; height: 1.25rem; margin-left: 0.85rem; flex-shrink: 0; color: var(--color-ink-400); }
+.cf-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 0.65rem 0.75rem; font-size: 1rem; color: var(--color-ink-900); }
+.cf-search input:focus { outline: none; box-shadow: none; }
+.cf-search input::placeholder { color: var(--color-ink-400); }
+.cf-search button { flex-shrink: 0; padding: 0.65rem 1.2rem; border-radius: 999px; font-size: 0.9rem; font-weight: 600; color: var(--color-on-brand); background: linear-gradient(135deg, var(--color-brand-from), var(--color-brand-to)); }
+
+.cf-quick { display: none; gap: 0.5rem; margin-top: 0.9rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 0.2rem; }
+.cf-quick::-webkit-scrollbar { display: none; }
+@media (min-width: 768px) { .cf-quick { display: flex; flex-wrap: wrap; overflow: visible; } }
+.cf-quick a { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.4rem; padding: 0.45rem 0.85rem; border-radius: 999px; font-size: 0.82rem; font-weight: 500; color: var(--color-ink-700); background: color-mix(in oklab, var(--color-surface) 70%, transparent); border: 1px solid var(--cf-line); transition: background 0.2s, color 0.2s; }
+.cf-quick a:hover { background: var(--cf-card); color: var(--color-ink-950); }
+.cf-quick a svg { color: var(--color-volt-500); }
+
+.cf-ctas { display: flex; flex-wrap: wrap; gap: 0.65rem; }
+@media (min-width: 1024px) { .cf-ctas { margin-top: 1.4rem; } }
+.cf-cta, .cf-cta-wa { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.85rem 1.4rem; border-radius: 999px; font-weight: 600; font-size: 0.95rem; transition: transform 0.15s, opacity 0.2s; }
+.cf-cta:active, .cf-cta-wa:active { transform: scale(0.97); }
+.cf-cta { color: var(--color-ink-50); background: var(--color-ink-950); }
+.cf-cta:hover { opacity: 0.9; }
+.cf-cta-wa { color: #fff; background: #25d366; box-shadow: 0 10px 24px -12px #128c7e; }
+.cf-cta-wa:hover { opacity: 0.92; }
+@media (max-width: 639px) { .cf-cta, .cf-cta-wa { flex: 1 1 0; padding-inline: 0.8rem; font-size: 0.88rem; } }
+
+/* Vitrina con control segmentado */
+.cf-showcase { min-width: 0; padding: 0.9rem; border-radius: 1.75rem; background: color-mix(in oklab, var(--cf-card) 82%, transparent); backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--cf-line); box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.25); }
+@media (min-width: 640px) { .cf-showcase { padding: 1.1rem; } }
+.cf-showcase-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.cf-segmented { display: inline-flex; padding: 0.2rem; border-radius: 0.85rem; background: color-mix(in oklab, var(--color-ink-200) 55%, transparent); }
+.cf-segmented button { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.45rem 0.8rem; border-radius: 0.65rem; font-size: 0.82rem; font-weight: 600; color: var(--color-ink-600); transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.cf-segmented button.is-on { color: var(--color-ink-950); background: var(--cf-card); box-shadow: 0 2px 8px -2px rgb(0 0 0 / 0.15); }
+.cf-segmented button.is-on svg { color: var(--color-volt-500); }
+@media (max-width: 380px) { .cf-segmented button { padding: 0.45rem 0.55rem; font-size: 0.76rem; } .cf-segmented svg { display: none; } }
+.cf-upto { flex-shrink: 0; font-size: 0.8rem; color: var(--color-ink-500); }
+.cf-upto b { font-size: 1.05rem; color: #ff3b30; }
+.cf-ends { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.7rem; font-size: 0.8rem; color: var(--color-ink-500); }
+.cf-ends svg { color: #ff9500; }
+.cf-ends b { color: var(--color-ink-900); }
+
+.cf-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin-top: 0.8rem; }
+@media (min-width: 640px) { .cf-tiles { gap: 0.85rem; } }
+.cf-tile { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0.6rem; border-radius: 1.15rem; background: var(--cf-card); border: 1px solid var(--cf-line); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s; }
+.cf-tile:hover { transform: translateY(-3px); box-shadow: var(--cf-shadow); }
+.cf-tile-img { position: relative; display: block; aspect-ratio: 1; overflow: hidden; border-radius: 0.85rem; background: color-mix(in oklab, var(--color-ink-100) 60%, var(--color-surface)); }
+.cf-tile-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 0.4rem; mix-blend-mode: multiply; }
+.dark .cf-tile-img img { mix-blend-mode: normal; }
+@media (min-width: 1024px) { .cf-tile-img { aspect-ratio: 5 / 4; } }
+.cf-off { position: absolute; top: 1rem; left: 1rem; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: #fff; background: #ff3b30; }
+.cf-tile-name { margin-top: 0.5rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.8rem; line-height: 1.3; min-height: 2.6em; color: var(--color-ink-700); }
+.cf-tile-price { margin-top: 0.2rem; font-weight: 700; font-size: 0.95rem; letter-spacing: -0.01em; color: var(--color-ink-950); }
+.cf-tile-price s { margin-left: 0.3rem; font-weight: 400; font-size: 0.75rem; color: var(--color-ink-400); }
+.cf-showcase-all { display: flex; align-items: center; justify-content: center; gap: 0.2rem; margin-top: 0.8rem; padding: 0.6rem; border-radius: 0.9rem; font-size: 0.85rem; font-weight: 600; color: var(--color-volt-600); transition: background 0.2s; }
+.cf-showcase-all:hover { background: color-mix(in oklab, var(--color-volt-500) 8%, transparent); }
+
+/* Compra segura */
+.cf-trust { margin-top: 1.75rem; }
+@media (min-width: 1024px) { .cf-trust { margin-top: 2.5rem; } }
+.cf-trust-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+@media (min-width: 1024px) { .cf-trust-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; } }
+.cf-trust-grid li { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.9rem; border-radius: 1.25rem; background: var(--cf-card); border: 1px solid var(--cf-line); }
+@media (max-width: 639px) { .cf-trust-grid li { flex-direction: column; gap: 0.5rem; padding: 0.8rem; } }
+.cf-trust-icon { display: grid; place-items: center; flex-shrink: 0; width: 2.5rem; height: 2.5rem; border-radius: 0.8rem; color: var(--color-volt-600); background: color-mix(in oklab, var(--color-volt-500) 12%, transparent); }
+.cf-trust-grid li:first-child .cf-trust-icon { color: #1f9d4c; background: color-mix(in oklab, #34c759 16%, transparent); }
+.cf-trust-grid b { display: block; font-size: 0.88rem; line-height: 1.25; color: var(--color-ink-950); }
+.cf-trust-grid small { display: block; margin-top: 0.2rem; font-size: 0.76rem; line-height: 1.4; color: var(--color-ink-500); }
+.cf-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem 1.5rem; margin-top: 1rem; font-size: 0.82rem; color: var(--color-ink-600); }
+.cf-steps li { display: flex; align-items: center; gap: 0.45rem; }
+.cf-steps span { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: var(--color-on-brand); background: linear-gradient(135deg, var(--color-brand-from), var(--color-brand-to)); }
+
+@media (prefers-reduced-motion: reduce) {
+    .cf-dot::after { animation: none; }
+    .cf-tile, .cf-tile:hover { transition: none; transform: none; }
+}

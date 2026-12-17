@@ -102,7 +102,7 @@ enum StoreSectionType: string implements HasDescription, HasIcon, HasLabel
     public function defaultEyebrow(): ?string
     {
         return match ($this) {
-            self::Hero => 'Tienda en línea',
+            self::Hero => 'Directo del importador',
             self::OnSale => 'Por tiempo limitado',
             self::NewArrivals => 'Novedades',
             self::Trending => 'Tendencia',

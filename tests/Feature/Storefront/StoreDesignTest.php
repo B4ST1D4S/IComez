@@ -79,7 +79,7 @@ it('sin secciones configuradas el inicio usa la versión sugerida y no repite pr
 
     // Con un solo producto aparece en «Lo más pedido»; «Recién llegados» quedaría repetido y se oculta.
     $this->get('/')->assertOk()
-        ->assertSee('Tienda en línea')
+        ->assertSee('Directo del importador')
         ->assertSee('Lo más pedido')
         ->assertDontSee('Recién llegados')
         ->assertSee($product->name);

@@ -101,6 +101,12 @@
         .icz-thumb-blackfriday .t-row i::after { content: ''; position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: 2px; background: #a6ff1f; }
         .icz-thumb-future { background: radial-gradient(circle at 80% 0, #3b2bb0, #05060d 60%); }
         .icz-thumb-social { background: #08080b; flex-direction: row; gap: 5px; }
+        .icz-thumb-confianza { background: #f2f2f7; }
+        .icz-thumb-confianza .t-head { background: rgb(255 255 255 / .8); box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+        .icz-thumb-confianza .t-hero { border-radius: 14px; background: linear-gradient(90deg, #fff 0 48%, transparent 48%), #f2f2f7; }
+        .icz-thumb-confianza .t-hero::before { content: ''; position: absolute; right: 6px; top: 6px; bottom: 6px; width: 46%; border-radius: 10px; background: radial-gradient(circle at 25% 30%, #ff3b30 0 3px, transparent 4px), linear-gradient(#e9e9ef, #e9e9ef) 0 0 / 48% 46% no-repeat, linear-gradient(#e9e9ef, #e9e9ef) 100% 0 / 48% 46% no-repeat, linear-gradient(#e9e9ef, #e9e9ef) 0 100% / 48% 46% no-repeat, linear-gradient(#e9e9ef, #e9e9ef) 100% 100% / 48% 46% no-repeat, #fff; box-shadow: 0 4px 10px -4px rgb(0 0 0 / .2); }
+        .icz-thumb-confianza .t-hero::after { width: 36%; box-shadow: 0 14px 0 -1px #25d366; }
+        .icz-thumb-confianza .t-row i { border-radius: 8px; box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
         .icz-thumb-social .t-head { display: none; }
         .icz-thumb-social .t-hero { flex: 0 0 34%; border-radius: 10px; background: linear-gradient(160deg, #ff2e63, #ff7a45 60%, #2ee6d6); }
         .icz-thumb-social .t-hero::after { top: auto; bottom: 10px; width: 70%; height: 5px; background: #fff; box-shadow: 0 -8px 0 -1px rgba(255,255,255,.6); }
@@ -136,6 +142,7 @@
         </div>
         <div style="display: flex; flex-wrap: wrap; align-items: center; gap: .5rem">
         {{ $this->paletteSettingsAction }}
+        {{ $this->promoBarAction }}
         {{ $this->socialSettingsAction }}
         </div>
     </div>

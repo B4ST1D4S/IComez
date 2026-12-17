@@ -49,11 +49,11 @@ class CustomerResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->columns(2)->components([
+        return $schema->columns(['default' => 1, 'sm' => 3])->components([
             TextInput::make('name')->label('Nombre')->required()->maxLength(120),
             TextInput::make('email')->label('Correo')->email()->maxLength(160),
             TextInput::make('document_number')->label('Documento')->maxLength(20),
-            Textarea::make('notes')->label('Notas')->rows(3)->columnSpanFull(),
+            Textarea::make('notes')->label('Notas')->rows(2)->columnSpanFull(),
         ]);
     }
 

@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?int $availability_stale_days
  * @property StorePalette $store_palette
  * @property ChristmasPalette $christmas_palette Colores del estilo Navidad (D-48)
+ * @property bool $show_promo_bar Franja superior de la tienda visible (D-51)
  * @property StoreTheme $store_theme
  * @property ?array<string, mixed> $social_settings Botones sociales y «Descubre» (ADR-020)
  * @property ?list<string> $allowed_palettes
@@ -71,7 +72,7 @@ class Organization extends Model
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'christmas_palette' => 'borgona', 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'commission_basis' => 'sale', 'referral_days' => 30,
+    protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'christmas_palette' => 'borgona', 'show_promo_bar' => true, 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'commission_basis' => 'sale', 'referral_days' => 30,
         'auto_reprice_on_cost_increase' => true, 'auto_pause_out_of_stock' => true, 'supplier_confirmation_hours' => 24,
         'bank_name' => null, 'bank_account_type' => null, 'bank_account_number' => null, 'bank_account_holder' => null, 'bank_account_document' => null, 'nequi_number' => null, 'bre_b_key' => null];
 
@@ -88,6 +89,7 @@ class Organization extends Model
             'availability_stale_days' => 'integer',
             'store_palette' => StorePalette::class,
             'christmas_palette' => ChristmasPalette::class,
+            'show_promo_bar' => 'boolean',
             'store_theme' => StoreTheme::class,
             'social_settings' => 'array',
             'allowed_palettes' => 'array',

@@ -18,6 +18,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -50,7 +51,8 @@ class OffersRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
-        return $schema->columns(3)->components([
+        // Tres columnas parejas en computador, dos en tableta y una en celular (D-50).
+        return $schema->columns(['default' => 1, 'sm' => 2, 'lg' => 3])->components([
             Select::make('product_variant_id')->label('Variante')
                 ->options(fn () => $this->product()->variants()->get()->mapWithKeys(fn ($v) => [$v->id => $v->name ?? 'Predeterminada ('.$v->sku.')']))
                 ->default(fn () => $this->product()->variants()->where('is_default', true)->value('id'))
@@ -68,8 +70,10 @@ class OffersRelationManager extends RelationManager
                 ->default(AvailabilityStatus::ReportedAvailable->value),
             TextInput::make('reported_quantity')->label('Cantidad reportada')->numeric()->minValue(0),
             Toggle::make('is_active')->label('Activa')->default(true)->inline(false),
-            Textarea::make('warranty')->label('Garantía')->rows(2)->columnSpanFull(),
-            Textarea::make('notes')->label('Notas')->rows(2)->columnSpanFull(),
+            Grid::make(['default' => 1, 'sm' => 2])->columnSpanFull()->schema([
+                Textarea::make('warranty')->label('Garantía')->rows(2),
+                Textarea::make('notes')->label('Notas')->rows(2),
+            ]),
         ]);
     }
 
@@ -99,7 +103,7 @@ class OffersRelationManager extends RelationManager
                 IconColumn::make('is_active')->label('Activa')->boolean(),
             ])
             ->headerActions([
-                CreateAction::make()->label('Agregar oferta')
+                CreateAction::make()->label('Agregar oferta')->modalWidth('4xl')
                     ->using(fn (array $data) => SupplierOffer::query()->create($data + ['availability_updated_at' => now()])),
             ])
             ->recordActions([
@@ -122,7 +126,7 @@ class OffersRelationManager extends RelationManager
                             .'</table>'
                         )),
                     ]),
-                EditAction::make()->iconButton()
+                EditAction::make()->iconButton()->modalWidth('4xl')
                     ->mutateDataUsing(function (array $data, SupplierOffer $record): array {
                         if (($data['availability_status'] ?? null) !== $record->availability_status->value || ($data['reported_quantity'] ?? null) !== $record->reported_quantity) {
                             $data['availability_updated_at'] = now();

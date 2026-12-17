@@ -46,16 +46,17 @@ class VariantsRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
-        return $schema->columns(2)->components([
+        // Campos cortos en una cuadrícula pareja y las opciones a lo ancho al final (D-50).
+        return $schema->columns(['default' => 1, 'sm' => 2, 'lg' => 3])->components([
             TextInput::make('name')->label('Nombre de la variante')->placeholder('Negro / Talla M')->maxLength(255),
             TextInput::make('sku')->label('SKU')->required()->maxLength(40)
                 ->default(fn () => $this->product()->code.'-'.($this->product()->variants()->count() + 1)),
-            KeyValue::make('options')->label('Opciones')->keyLabel('Atributo')->valueLabel('Valor')
-                ->default(['color' => '']),
             TextInput::make('barcode')->label('Código de barras (EAN)')->maxLength(40),
             Fields::money('compare_at_price', 'Precio «antes» (promoción)'),
             TextInput::make('weight_grams')->label('Peso (gramos)')->numeric()->minValue(0),
-            Toggle::make('is_active')->label('Activa')->default(true),
+            Toggle::make('is_active')->label('Activa')->default(true)->inline(false),
+            KeyValue::make('options')->label('Opciones')->keyLabel('Atributo')->valueLabel('Valor')
+                ->default(['color' => ''])->columnSpanFull(),
         ]);
     }
 
@@ -88,12 +89,12 @@ class VariantsRelationManager extends RelationManager
                 IconColumn::make('is_active')->label('Activa')->boolean(),
             ])
             ->headerActions([
-                CreateAction::make()->label('Agregar variante'),
+                CreateAction::make()->label('Agregar variante')->modalWidth('4xl'),
             ])
             ->recordActions([
                 $this->setPriceAction(),
                 $this->inventoryAction(),
-                EditAction::make()->iconButton(),
+                EditAction::make()->iconButton()->modalWidth('4xl'),
                 DeleteAction::make()->iconButton(),
             ]);
     }

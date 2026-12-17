@@ -46,7 +46,7 @@ class ShippingZoneResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
+            ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
             ->components([
                 TextInput::make('name')->label('Municipio o zona')->required()->maxLength(255)
                     ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->where('organization_id', app(CurrentOrganization::class)->id())),

@@ -301,6 +301,30 @@ class ManageStoreSections extends ManageRecords
     }
 
     /**
+     * Franja superior de la tienda (domicilio y «Vende con nosotros», D-51): un clic la
+     * muestra u oculta en todos los estilos. Se guarda al instante.
+     */
+    public function promoBarAction(): Action
+    {
+        return Action::make('promoBar')
+            ->label(fn (): string => $this->organization()->show_promo_bar ? 'Franja superior: visible' : 'Franja superior: oculta')
+            ->icon(fn (): Heroicon => $this->organization()->show_promo_bar ? Heroicon::OutlinedEye : Heroicon::OutlinedEyeSlash)
+            ->color(fn (): string => $this->organization()->show_promo_bar ? 'gray' : 'warning')
+            ->size('sm')
+            ->tooltip('La franja de colores de arriba de la tienda: domicilio y «Vende con nosotros». Un clic la muestra u oculta.')
+            ->visible(fn () => $this->user()->can('themes.customize'))
+            ->action(function (): void {
+                abort_unless($this->user()->can('themes.customize'), 403);
+
+                $organization = app(CurrentOrganization::class)->getOrFail();
+                $organization->forceFill(['show_promo_bar' => ! $organization->show_promo_bar])->save();
+                Notification::make()->success()
+                    ->title($organization->show_promo_bar ? 'Franja superior visible' : 'Franja superior oculta')
+                    ->body('Recarga la tienda para verlo.')->send();
+            });
+    }
+
+    /**
      * Colores del estilo «Navidad» (D-48): borgoña, rojo, verde pino o noche, siempre con oro.
      * Se guarda al instante; si Navidad está publicado, la tienda cambia al recargar.
      */

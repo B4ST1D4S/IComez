@@ -16,6 +16,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -52,7 +53,7 @@ class CategoryResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
+            ->columns(['default' => 1, 'sm' => 2])
             ->components([
                 TextInput::make('name')->label('Nombre')->required()->maxLength(255)
                     ->live(onBlur: true)
@@ -69,8 +70,8 @@ class CategoryResource extends Resource
                 Toggle::make('is_active')->label('Activa')->default(true)->inline(false),
 
                 Section::make('Precios por defecto')
-                    ->description('Los productos de esta categoría (y de sus subcategorías) usan estos valores si no tienen uno propio.')
-                    ->columns(2)
+                    ->description('Los productos de esta categoría y sus subcategorías los usan si no tienen uno propio.')
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->columnSpanFull()
                     ->schema([
                         Fields::percent('margin_percent', 'Margen sobre precio de venta')
@@ -79,15 +80,19 @@ class CategoryResource extends Resource
                     ]),
 
                 Section::make('Presentación y SEO')
-                    ->columns(2)
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->columnSpanFull()
+                    ->collapsible()
                     ->collapsed()
                     ->schema([
+                        // Imagen a un lado y textos al otro: sin una franja vacía al lado de la imagen.
                         FileUpload::make('image_path')->label('Imagen')->image()->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('categories')
-                            ->imageEditor()->maxSize(2048)->columnSpanFull(),
-                        Textarea::make('description')->label('Descripción')->rows(2)->columnSpanFull(),
-                        TextInput::make('seo_title')->label('Título SEO')->maxLength(70),
-                        TextInput::make('seo_description')->label('Descripción SEO')->maxLength(160),
+                            ->imageEditor()->maxSize(2048),
+                        Group::make([
+                            Textarea::make('description')->label('Descripción')->rows(2),
+                            TextInput::make('seo_title')->label('Título SEO')->maxLength(70),
+                            TextInput::make('seo_description')->label('Descripción SEO')->maxLength(160),
+                        ]),
                     ]),
             ]);
     }

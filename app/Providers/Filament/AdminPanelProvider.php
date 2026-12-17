@@ -66,6 +66,8 @@ class AdminPanelProvider extends PanelProvider
             // Barra lateral contraída que se despliega al pasar el cursor (solo escritorio).
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.sidebar-peek'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.table-continue'))
+            // Formularios: columnas laterales que acompañan al bajar (D-50).
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.form-layout'))
             ->maxContentWidth(Width::Full)
             ->sidebarCollapsibleOnDesktop()
             ->spa()

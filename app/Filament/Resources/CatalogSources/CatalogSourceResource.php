@@ -53,7 +53,7 @@ class CatalogSourceResource extends Resource
         return $schema->components([
             Section::make('Catálogo')
                 ->description('Solo se sincroniza si el proveedor tiene registrada en su ficha la fecha en que autorizó leer su catálogo.')
-                ->columns(2)
+                ->columns(['default' => 1, 'sm' => 2, 'xl' => 3])
                 ->columnSpanFull()
                 ->schema([
                     Select::make('supplier_id')->label('Proveedor')->relationship('supplier', 'name')->searchable()->preload()->required()
@@ -71,19 +71,20 @@ class CatalogSourceResource extends Resource
                         ->startsWith(fn (Get $get) => $get('provider') === CatalogSource::PROVIDER_TREINTA ? ['https://catalogo.treinta.co/'] : ['https://vercatalogo.com/'])
                         ->validationMessages(['starts_with' => 'El enlace no corresponde a la plataforma elegida.']),
                     Toggle::make('use_reference_price')->label('Calcular el precio con el precio detal del proveedor')
-                        ->helperText('La ganancia de cada producto queda en (Detal − Mayorista). Precio sugerido = Detal + mensajería + IVA si aplica (Configuración comercial).')
+                        ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'La ganancia de cada producto queda en (Detal − Mayorista). Precio sugerido = Detal + mensajería + IVA si aplica (Configuración comercial).')
                         ->default(true)->inline(false)
                         ->visible(fn (Get $get) => $get('provider') === CatalogSource::PROVIDER_TREINTA),
                     Fields::money('shipping_per_unit', 'Mensajería a sumar por producto')
-                        ->helperText('Se suma al precio de cada producto de este catálogo. Déjalo vacío si no cobras mensajería en el precio.')
+                        ->helperText('Se suma al precio de cada producto. Vacío = no se suma.')
                         ->visible(fn (Get $get) => $get('provider') === CatalogSource::PROVIDER_TREINTA),
                     Select::make('price_field')->label('¿Qué precio del catálogo es tu costo?')->options(CatalogSource::PRICE_FIELDS)->required()->native(false)->default('pcia')
                         ->visible(fn (Get $get) => $get('provider') !== CatalogSource::PROVIDER_TREINTA),
                     Toggle::make('import_without_cost')->label('Importar aunque no tenga precio')->default(false)->inline(false)
-                        ->helperText('Para catálogos que no muestran precios: los productos llegan con «Costo pendiente» y no se pueden publicar hasta que el proveedor registre su costo («Pedir costos al proveedor»).')
+                        ->helperText('Para catálogos sin precios.')
+                        ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Los productos llegan con «Costo pendiente» y no se pueden publicar hasta que el proveedor registre su costo («Pedir costos al proveedor»).')
                         ->visible(fn (Get $get) => $get('provider') !== CatalogSource::PROVIDER_TREINTA),
                     Fields::taxRate('cost_tax_rate', 'IVA que te cobra el proveedor sobre ese precio')->required()->default('19.00')
-                        ->helperText('El precio del catálogo es sin IVA; aquí indicas cuánto IVA te factura.'),
+                        ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'El precio del catálogo es sin IVA; aquí indicas cuánto IVA te factura.'),
                     Select::make('sync_interval_minutes')->label('Sincronizar cada')->required()->native(false)->default(120)
                         ->options([30 => '30 minutos', 60 => '1 hora', 120 => '2 horas', 240 => '4 horas', 720 => '12 horas', 1440 => '1 día']),
                     Toggle::make('is_active')->label('Sincronización automática activa')->default(true)->inline(false),
