@@ -35,7 +35,7 @@
         @if ($freeShipping)
             <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200"><x-heroicon-s-truck class="size-4"/> {{ $freeShipping }}</p>
         @endif
-        <p class="mt-1 text-sm text-ink-500">IVA incluido · {{ \App\Support\StorePromo::DELIVERY }}{{ \App\Models\ShippingZone::query()->active()->exists() ? ' Elige «Entregar en» arriba para ver tu envío.' : '' }}</p>
+        <p class="mt-1 text-sm text-ink-500">IVA incluido · {{ \App\Support\StorePromo::DELIVERY }}{{ app(\App\Support\StorePromo::class)->zones()->isNotEmpty() ? ' Elige «Entregar en» arriba para ver tu envío.' : '' }}</p>
     @endif
 
     <div class="mt-4">

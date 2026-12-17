@@ -15,6 +15,7 @@ use App\Models\Order;
 use App\Models\ShippingZone;
 use App\Models\User;
 use App\Support\PaymentOptions;
+use App\Support\StorePromo;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
@@ -113,7 +114,8 @@ trait PlacesStoreOrder
     #[Computed]
     public function zones(): Collection
     {
-        return ShippingZone::query()->active()->orderBy('sort_order')->orderBy('name')->get();
+        // Una sola consulta por visita, compartida con la franja y la ficha (StorePromo es por solicitud).
+        return app(StorePromo::class)->zones();
     }
 
     #[Computed]

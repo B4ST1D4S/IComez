@@ -4,6 +4,7 @@ namespace App\Livewire\Store;
 
 use App\Domain\Sales\BuyerProfile;
 use App\Models\ShippingZone;
+use App\Support\StorePromo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
@@ -20,7 +21,8 @@ class DeliveryPicker extends Component
     #[Computed]
     public function zones(): Collection
     {
-        return ShippingZone::query()->active()->orderBy('sort_order')->orderBy('name')->get();
+        // Una sola consulta por visita, compartida con la franja y la ficha (StorePromo es por solicitud).
+        return app(StorePromo::class)->zones();
     }
 
     #[Computed]

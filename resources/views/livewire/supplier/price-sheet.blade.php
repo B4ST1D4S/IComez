@@ -82,7 +82,7 @@
                                         @if ($image = $product?->primaryImage())
                                             {{-- Como en Productos: vista ampliada al pasar el cursor o tocar la foto. --}}
                                             <div class="shrink-0" x-data="{ open: false }">
-                                                <img src="{{ $image->url() }}" alt="" class="size-12 cursor-zoom-in rounded-lg bg-white object-contain" loading="lazy"
+                                                <img src="{{ $image->thumbUrl() }}" alt="" class="size-12 cursor-zoom-in rounded-lg bg-white object-contain" loading="lazy"
                                                      x-on:mouseenter="open = true" x-on:mouseleave="open = false" x-on:click.stop="open = ! open" x-on:click.outside="open = false">
                                                 <template x-teleport="body">
                                                     <div x-show="open" x-transition.opacity style="display: none" class="pointer-events-none fixed inset-0 z-[60]">

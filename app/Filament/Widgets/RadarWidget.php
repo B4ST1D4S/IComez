@@ -113,7 +113,7 @@ class RadarWidget extends Widget
 
             $repeated = Product::query()->whereNull('merged_into_id')
                 ->whereNotIn('status', [ProductStatus::Archived->value, ProductStatus::Rejected->value])
-                ->whereRaw('lower(products.reference) in ('.Product::DUPLICATE_REFERENCES_SQL.')')
+                ->withRepeatedReference()
                 ->count();
 
             if ($repeated > 0 && $user->can('products.update')) {

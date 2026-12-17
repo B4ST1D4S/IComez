@@ -30,7 +30,7 @@
         <x-store.supplier-mark :product="$product"/>
         @if ($multi)
             @foreach ($slides as $position => $image)
-                <img @if ($position === 0) src="{{ $image->url() }}" @else x-bind:src="armed ? @js($image->url()) : null" @endif
+                <img @if ($position === 0) src="{{ $image->thumbUrl() }}" @else x-bind:src="armed ? @js($image->thumbUrl()) : null" @endif
                      alt="{{ $position === 0 ? ($image->alt ?: $product->name) : '' }}" loading="lazy" decoding="async"
                      class="bf-img bf-slide" :class="i === {{ $position }} && 'is-on'" @if ($position === 0) data-first @endif>
             @endforeach

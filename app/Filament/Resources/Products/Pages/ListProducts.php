@@ -80,6 +80,8 @@ class ListProducts extends ListRecords
                     ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Arrastra las palabras para cambiar el orden. Basta con una parte del nombre: «patinet» encuentra patineta y patinetas. Sin importar mayúsculas.'),
                 Select::make('category_id')->label('Solo en esta categoría (opcional)')
                     ->options(fn () => CatalogSourceItemResource::categoryOptions())
+                    // Las categorías llegan con la ventana (sin una segunda consulta que se quede «Cargando…»).
+                    ->dynamicOptions(false)
                     ->placeholder('Todas las categorías')->native(false)->searchable(),
                 Toggle::make('replace')->label('Reemplazar el orden anterior')
                     ->hintIcon(Heroicon::OutlinedInformationCircle, tooltip: 'Apagado: los productos nuevos se suman después de los que ya estaban de primeros.'),
@@ -124,7 +126,7 @@ class ListProducts extends ListRecords
             ->whereDoesntHave('defaultVariant.offers', fn (Builder $offer) => $offer->where('is_active', true)->where('cost_pending', false));
 
         // Productos con la misma referencia (D-35): selecciónalos y usa «Unir productos repetidos».
-        $duplicates = fn (Builder $query) => $query->whereNull('merged_into_id')->whereNotIn('status', [ProductStatus::Archived->value, ProductStatus::Rejected->value])->whereRaw('lower(products.reference) in ('.Product::DUPLICATE_REFERENCES_SQL.')');
+        $duplicates = fn (Builder $query) => $query->whereNull('merged_into_id')->whereNotIn('status', [ProductStatus::Archived->value, ProductStatus::Rejected->value])->whereRaw('lower(products.reference) in ('.Product::DUPLICATE_REFERENCES_SQL.')', [app(CurrentOrganization::class)->id()]);
 
         return [
             'all' => Tab::make('Todos'),

@@ -19,3 +19,5 @@ Schedule::command('icomez:sync-catalogs')->everyFifteenMinutes()->withoutOverlap
 
 // Piloto automático del catálogo: publica lo nuevo de categorías con «Publicar solo» (ADR-018).
 Schedule::command('icomez:automation')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
+// Fotos livianas (D-54): las que aún no tienen miniatura y foto grande se procesan por tandas.
+Schedule::command('icomez:optimizar-fotos')->everyThirtyMinutes()->withoutOverlapping(30);

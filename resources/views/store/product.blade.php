@@ -103,7 +103,7 @@
                             <button type="button" @click="go({{ $index + $videoOffset }})" aria-label="Ver imagen {{ $index + 1 }}"
                                     :class="active === {{ $index + $videoOffset }} ? 'border-volt-500 ring-4 ring-volt-500/15' : 'border-ink-100 hover:border-ink-300'"
                                     class="size-20 shrink-0 overflow-hidden rounded-xl border bg-surface p-1.5 transition">
-                                <img src="{{ $image->url() }}" alt="" class="h-full w-full object-contain" loading="lazy">
+                                <img src="{{ $image->thumbUrl() }}" alt="" class="h-full w-full object-contain" loading="lazy">
                             </button>
                         @endforeach
                     </div>

@@ -67,6 +67,47 @@ class ImageOptimizer
     }
 
     /**
+     * Versión liviana en WebP cuyo lado mayor no pasa de $maxSide (si la foto es más pequeña
+     * no se agranda). Para las miniaturas y la foto grande de la ficha (D-54). Null si no se
+     * puede leer la imagen o es un GIF (puede ser animado).
+     */
+    public static function resized(string $body, string $extension, int $maxSide, int $quality = 80): ?string
+    {
+        if ($extension === 'gif' || ! function_exists('imagewebp')) {
+            return null;
+        }
+
+        $image = @imagecreatefromstring($body);
+
+        if (! $image instanceof GdImage) {
+            return null;
+        }
+
+        $image = self::applyOrientation($image, $body, $extension);
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        if (max($width, $height) > $maxSide) {
+            $scale = $maxSide / max($width, $height);
+            $scaled = imagescale($image, max(1, (int) round($width * $scale)), max(1, (int) round($height * $scale)), IMG_BICUBIC);
+            $image = $scaled instanceof GdImage ? $scaled : $image;
+        }
+
+        if (! imageistruecolor($image)) {
+            imagepalettetotruecolor($image);
+        }
+
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+
+        ob_start();
+        $encoded = imagewebp($image, null, $quality);
+        $webp = (string) ob_get_clean();
+
+        return $encoded && $webp !== '' ? $webp : null;
+    }
+
+    /**
      * Las fotos de celular guardan el giro en EXIF; el WebP no lo conserva, así que se aplica antes.
      */
     private static function applyOrientation(GdImage $image, string $body, string $extension): GdImage

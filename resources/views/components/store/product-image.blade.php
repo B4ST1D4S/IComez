@@ -1,7 +1,8 @@
 @props(['product', 'image' => null, 'sizes' => '(min-width: 1024px) 25vw, 50vw', 'eager' => false])
 @php($image ??= $product->primaryImage())
 @if ($image)
-    <img src="{{ $image->url() }}" alt="{{ $image->alt ?: $product->name }}" sizes="{{ $sizes }}"
+    {{-- Miniatura liviana (600 px) y, en pantallas que la necesitan, la grande (1400 px) (D-54). --}}
+    <img src="{{ $image->thumbUrl() }}" @if ($image->thumb_path) srcset="{{ $image->thumbUrl() }} 600w, {{ $image->url() }} 1400w" @endif alt="{{ $image->alt ?: $product->name }}" sizes="{{ $sizes }}"
          loading="{{ $eager ? 'eager' : 'lazy' }}" decoding="async"
          {{ $attributes->class('h-full w-full object-contain') }}>
 @else

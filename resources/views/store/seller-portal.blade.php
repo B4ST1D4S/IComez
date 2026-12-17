@@ -152,7 +152,7 @@
                              x-data="{ copied: false }">
                             <div class="aspect-square bg-ink-100">
                                 @if ($image = $product->primaryImage())
-                                    <img src="{{ $image->url() }}" alt="{{ $product->name }}" loading="lazy" class="size-full object-cover">
+                                    <img src="{{ $image->thumbUrl() }}" alt="{{ $product->name }}" loading="lazy" class="size-full object-cover">
                                 @endif
                             </div>
                             <div class="p-3">

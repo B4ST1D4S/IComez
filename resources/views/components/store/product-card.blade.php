@@ -34,7 +34,7 @@
         <x-store.supplier-mark :product="$product"/>
         @if ($images->count() > 1)
             @foreach ($images as $position => $image)
-                <img @if ($position === 0) src="{{ $image->url() }}" @else x-bind:src="armed ? @js($image->url()) : null" @endif
+                <img @if ($position === 0) src="{{ $image->thumbUrl() }}" @else x-bind:src="armed ? @js($image->thumbUrl()) : null" @endif
                      alt="{{ $position === 0 ? ($image->alt ?: $product->name) : '' }}" loading="lazy" decoding="async"
                      class="absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)] object-contain sm:inset-4 sm:h-[calc(100%-2rem)] sm:w-[calc(100%-2rem)] transition-opacity duration-500"
                      x-bind:class="index === {{ $position }} ? 'opacity-100' : 'opacity-0'">

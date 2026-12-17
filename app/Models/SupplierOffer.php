@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -122,6 +123,16 @@ class SupplierOffer extends Model
     }
 
     /** @return BelongsTo<Supplier, $this> */
+    /**
+     * Producto del catálogo en línea del proveedor ligado a esta oferta (foto de respaldo en el panel).
+     *
+     * @return HasOne<CatalogSourceItem, $this>
+     */
+    public function catalogSourceItem(): HasOne
+    {
+        return $this->hasOne(CatalogSourceItem::class, 'supplier_offer_id');
+    }
+
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);

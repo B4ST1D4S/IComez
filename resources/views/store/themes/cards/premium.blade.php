@@ -5,7 +5,7 @@
         <x-store.supplier-mark :product="$product"/>
         <x-store.product-image :product="$product" class="pm-img"/>
         @if ($second)
-            <img src="{{ $second->url() }}" alt="" loading="lazy" decoding="async" class="pm-img pm-img-alt">
+            <img src="{{ $second->thumbUrl() }}" alt="" loading="lazy" decoding="async" class="pm-img pm-img-alt">
         @endif
         @if ($discount && $discount > 0)<span class="pm-tag">−{{ $discount }}%</span>@endif
     </a>

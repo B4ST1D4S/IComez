@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Forms\Components\Select;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -69,4 +70,16 @@ it('el administrador ordena la tienda desde Productos y el vendedor no puede (D-
 
     expect(fn () => app(PrioritizeProducts::class)->handle(['go kart'], rankStaff('seller')))
         ->toThrow(HttpException::class);
+});
+
+it('la ventana «Primero en la tienda» trae las categorías sin quedarse cargando (D-53)', function () {
+    $admin = rankStaff('admin');
+    Category::factory()->create(['name' => 'Juguetes']);
+    $this->actingAs($admin);
+
+    Livewire::test(ListProducts::class)
+        ->mountAction('storeOrder')
+        ->assertFormFieldExists('category_id', 'mountedActionSchema0', function (Select $field): bool {
+            return ! $field->hasDynamicOptions() && in_array('Juguetes', $field->getOptions(), true);
+        });
 });

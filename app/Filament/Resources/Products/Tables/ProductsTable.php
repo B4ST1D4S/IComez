@@ -40,7 +40,7 @@ class ProductsTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['category.parent', 'brand', 'images', 'organization', 'defaultVariant.offers.supplier']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['category.parent', 'brand', 'images', 'organization', 'defaultVariant.offers.supplier', 'defaultVariant.offers.catalogSourceItem']))
             ->defaultSort('updated_at', 'desc')
             ->striped()
             ->columns([

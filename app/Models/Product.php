@@ -6,6 +6,7 @@ use App\Enums\ProductStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasVisibleCode;
+use App\Support\CurrentOrganization;
 use App\Support\MediaStorage;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -69,9 +70,10 @@ class Product extends Model
 
     /**
      * Referencias (en minúscula) que se repiten en productos vigentes de la organización (D-35).
-     * Subconsulta para «lower(reference) in (...)»; la organización la filtra el alcance global.
+     * Subconsulta para «lower(reference) in (...)» con la organización como parámetro: así la base
+     * la calcula una sola vez (antes se recalculaba por cada producto y tardaba casi un segundo).
      */
-    public const DUPLICATE_REFERENCES_SQL = 'select lower(d.reference) from products d where d.organization_id = products.organization_id'
+    public const DUPLICATE_REFERENCES_SQL = 'select lower(d.reference) from products d where d.organization_id = ?'
         ." and d.deleted_at is null and d.merged_into_id is null and d.status not in ('archived', 'rejected')"
         ." and coalesce(trim(d.reference), '') <> '' group by lower(d.reference) having count(*) > 1";
 
@@ -159,6 +161,12 @@ class Product extends Model
     public function scopeRankedFirst(Builder $query): void
     {
         $query->orderByRaw('products.store_rank is null')->orderBy('products.store_rank');
+    }
+
+    /** Productos vigentes cuya referencia se repite en otro producto de la organización (D-35). */
+    public function scopeWithRepeatedReference(Builder $query): void
+    {
+        $query->whereRaw('lower(products.reference) in ('.self::DUPLICATE_REFERENCES_SQL.')', [app(CurrentOrganization::class)->id()]);
     }
 
     public function scopeVisibleInStore(Builder $query): void
@@ -261,13 +269,20 @@ class Product extends Model
      */
     public function thumbnailUrl(): ?string
     {
-        $own = $this->primaryImage()?->url();
+        $own = $this->primaryImage()?->thumbUrl();
 
         if ($own !== null) {
             return $own;
         }
 
-        $offerIds = $this->defaultVariant?->offers->pluck('id') ?? collect();
+        $offers = $this->defaultVariant === null ? collect() : $this->defaultVariant->offers;
+
+        // Con «offers.catalogSourceItem» precargado no hace una consulta por fila (D-54).
+        if ($offers->isNotEmpty() && $offers->every(fn (SupplierOffer $offer) => $offer->relationLoaded('catalogSourceItem'))) {
+            return $offers->map->catalogSourceItem->filter()->first()?->firstImageUrl();
+        }
+
+        $offerIds = $offers->pluck('id');
 
         return $offerIds->isEmpty() ? null : CatalogSourceItem::query()->whereIn('supplier_offer_id', $offerIds)->first()?->firstImageUrl();
     }
