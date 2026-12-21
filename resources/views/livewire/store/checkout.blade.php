@@ -101,19 +101,20 @@
                 <section class="card p-6 sm:p-8">
                     <h2 class="flex items-center gap-3 font-display text-lg font-semibold"><span class="brand-gradient grid size-7 place-items-center rounded-full text-sm">3</span> ¿Cómo quieres pagar?</h2>
                     <div class="mt-6 grid gap-3">
-                        @foreach ([\App\Enums\PaymentMethod::BankTransfer, \App\Enums\PaymentMethod::CashOnDelivery] as $method)
+                        @foreach (app(\App\Support\PaymentOptions::class)->choices() as $choice)
+                            @php($method = $choice['method'])
                             @php($disabled = $method === \App\Enums\PaymentMethod::CashOnDelivery && $zone && ! $zone->allows_cash_on_delivery)
                             <label @class([
                                 'flex gap-4 rounded-xl border px-4 py-4 transition',
                                 'cursor-not-allowed opacity-50' => $disabled,
                                 'cursor-pointer' => ! $disabled,
-                                'border-volt-500 bg-volt-50/60 ring-4 ring-volt-500/10' => $paymentMethod === $method->value,
-                                'border-ink-200 bg-surface hover:border-ink-300' => $paymentMethod !== $method->value,
+                                'border-volt-500 bg-volt-50/60 ring-4 ring-volt-500/10' => $paymentMethod === $choice['value'],
+                                'border-ink-200 bg-surface hover:border-ink-300' => $paymentMethod !== $choice['value'],
                             ])>
-                                <input type="radio" wire:model.live="paymentMethod" value="{{ $method->value }}" class="mt-1 accent-volt-600" @disabled($disabled)>
+                                <input type="radio" wire:model.live="paymentMethod" value="{{ $choice['value'] }}" class="mt-1 accent-volt-600" @disabled($disabled)>
                                 <span>
-                                    <span class="block text-sm font-semibold">{{ $method->getLabel() }}</span>
-                                    <span class="block text-sm text-ink-500">{{ $disabled ? 'No disponible en '.$zone->name.'.' : $method->customerDescription() }}</span>
+                                    <span class="block text-sm font-semibold">{{ $choice['label'] }}</span>
+                                    <span class="block text-sm text-ink-500">{{ $disabled ? 'No disponible en '.$zone->name.'.' : $choice['description'] }}</span>
                                 </span>
                             </label>
                         @endforeach
@@ -144,8 +145,12 @@
                     <dl class="mt-4 space-y-2 border-t border-ink-100 pt-4 text-sm">
                         <div class="flex justify-between"><dt class="text-ink-600">Subtotal</dt><dd class="font-medium">{{ \App\Support\Money::format($this->subtotal) }}</dd></div>
                         <div class="flex justify-between"><dt class="text-ink-600">Envío</dt><dd class="font-medium">{{ $this->shippingFee === null ? 'Elige tu municipio' : ($this->shippingFee === 0 ? 'Gratis' : \App\Support\Money::format($this->shippingFee)) }}</dd></div>
-                        <div class="flex items-baseline justify-between border-t border-ink-100 pt-3"><dt class="font-semibold">Total</dt><dd class="font-display text-2xl font-semibold">{{ \App\Support\Money::format($this->subtotal + ($this->shippingFee ?? 0)) }}</dd></div>
+                        @if ($this->bonusDiscount > 0)
+                            <div class="flex justify-between text-emerald-700"><dt>Bono {{ $this->bonus->code }}</dt><dd class="font-semibold">−{{ \App\Support\Money::format($this->bonusDiscount) }}</dd></div>
+                        @endif
+                        <div class="flex items-baseline justify-between border-t border-ink-100 pt-3"><dt class="font-semibold">Total</dt><dd class="font-display text-2xl font-semibold">{{ \App\Support\Money::format($this->subtotal - $this->bonusDiscount + ($this->shippingFee ?? 0)) }}</dd></div>
                     </dl>
+                    <x-store.bonus-row :bonus="$this->bonus" :pending="$this->pendingBonus" :discount="$this->bonusDiscount" :subtotal="$this->subtotal" :logged-in="auth()->check()" class="mt-3"/>
                     <p class="mt-1 text-xs text-ink-500">IVA incluido.</p>
 
                     <label class="mt-5 flex cursor-pointer gap-3 text-sm text-ink-600">

@@ -81,8 +81,11 @@
                 {{-- Paquete --}}
                 <ul class="space-y-1 rounded-xl bg-ink-50 px-3 py-2.5 text-sm">
                     @foreach ($order->items as $item)
-                        <li class="flex items-start justify-between gap-2">
-                            <span><span class="font-semibold">{{ $item->quantity }} ×</span> {{ $item->displayName() }}</span>
+                        <li class="flex items-center justify-between gap-2">
+                            <span class="flex min-w-0 items-center gap-2.5">
+                                <x-product-thumb :product="$item->product" :alt="$item->displayName()" :size="40"/>
+                                <span><span class="font-semibold">{{ $item->quantity }} ×</span> {{ $item->displayName() }}</span>
+                            </span>
                             @if ($supplierCode = $item->supplierShortCode())
                                 {{-- Proveedor (abreviatura) para saber dónde recoger el producto. --}}
                                 <span class="shrink-0 rounded-md bg-ink-200/70 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-700">{{ $supplierCode }}</span>
@@ -113,7 +116,7 @@
                         <x-heroicon-o-exclamation-triangle class="mt-0.5 size-5 shrink-0"/>
                         <span>
                             <strong class="block">Pago pendiente · {{ Money::format($balance) }}</strong>
-                            {{ $inReview ? 'El cliente envió un comprobante y lo estamos verificando.' : 'Paga por '.$order->payment_method->getLabel().' y aún no lo ha hecho.' }}
+                            {{ $inReview ? 'El cliente envió un comprobante y lo estamos verificando.' : 'Paga por '.$order->paymentMethodLabel().' y aún no lo ha hecho.' }}
                             Antes de entregar, confirma con la tienda.
                         </span>
                     </div>

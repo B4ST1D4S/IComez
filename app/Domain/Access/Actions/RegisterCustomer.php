@@ -3,6 +3,7 @@
 namespace App\Domain\Access\Actions;
 
 use App\Domain\Access\AccessRuleException;
+use App\Domain\Bonuses\CustomerBonuses;
 use App\Models\Customer;
 use App\Models\User;
 use App\Support\CurrentOrganization;
@@ -47,6 +48,9 @@ class RegisterCustomer
             $user = new User(['name' => trim($name), 'email' => $email, 'phone' => $phone, 'password' => $password, 'is_active' => true]);
             $user->forceFill(['organization_id' => $organization->id, 'customer_id' => $customer->id])->save();
             $user->assignRole('customer');
+
+            // Bono de bienvenida, si el administrador lo configuró (D-55).
+            app(CustomerBonuses::class)->grantWelcome($customer, $organization);
 
             return $user;
         });

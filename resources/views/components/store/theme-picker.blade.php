@@ -6,7 +6,7 @@
 --}}
 <div class="relative" x-data="{
         open: false,
-        mode: localStorage.getItem('icomez-theme') ?? document.documentElement.dataset.accountMode ?? 'system',
+        mode: localStorage.getItem('icomez-theme') ?? document.documentElement.dataset.accountMode ?? 'light',
         palette: @js($current->value),
         save(data) {
             if (! @js($signedIn)) return;

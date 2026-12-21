@@ -223,7 +223,7 @@ class CourierDeliveries extends Component
     /** @return Builder<Delivery> */
     private function deliveries(): Builder
     {
-        return Delivery::query()->where('courier_id', $this->courier()->id)->with(['order.items.supplierOffer.supplier', 'order.payments']);
+        return Delivery::query()->where('courier_id', $this->courier()->id)->with(['order.items.supplierOffer.supplier', 'order.items.product.images', 'order.items.product.defaultVariant.offers.catalogSourceItem', 'order.payments']);
     }
 
     private function courier(): User

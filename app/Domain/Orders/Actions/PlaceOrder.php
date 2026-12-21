@@ -2,6 +2,7 @@
 
 namespace App\Domain\Orders\Actions;
 
+use App\Domain\Bonuses\CustomerBonuses;
 use App\Domain\Orders\CheckoutData;
 use App\Domain\Orders\OrderHistory;
 use App\Domain\Orders\OrderLineWriter;
@@ -30,7 +31,7 @@ use Illuminate\Support\Str;
  */
 class PlaceOrder
 {
-    public function __construct(private OrderLineWriter $lines, private SellerCommissions $commissions, private SupplierConfirmations $confirmations, private SupplierDispatches $dispatches) {}
+    public function __construct(private OrderLineWriter $lines, private SellerCommissions $commissions, private SupplierConfirmations $confirmations, private SupplierDispatches $dispatches, private CustomerBonuses $bonuses) {}
 
     /**
      * @param  array<int, int>  $items  variante => cantidad
@@ -54,6 +55,11 @@ class PlaceOrder
 
         // Desde la tienda solo los medios que el administrador dejó activos (Configuración comercial).
         if ($fromPanel ? $data->paymentMethod === PaymentMethod::Gateway : (! $data->paymentMethod->isOfferedInStore() || ! app(PaymentOptions::class)->isActive($data->paymentMethod))) {
+            throw new OrderRuleException('Ese método de pago no está disponible.');
+        }
+
+        // Medio propio (D-56): debe ser uno de los activos en Configuración comercial.
+        if ($data->paymentMethod === PaymentMethod::Custom && ! collect(app(PaymentOptions::class)->activeCustom())->contains('name', $data->paymentMethodName)) {
             throw new OrderRuleException('Ese método de pago no está disponible.');
         }
 
@@ -94,6 +100,7 @@ class PlaceOrder
                 'channel' => $data->channel,
                 'status' => OrderStatus::Pending,
                 'payment_method' => $data->paymentMethod,
+                'payment_method_name' => $data->paymentMethod === PaymentMethod::Custom ? $data->paymentMethodName : null,
                 'customer_name' => $data->name,
                 'customer_phone' => $data->phone,
                 'customer_email' => $data->email,
@@ -124,6 +131,16 @@ class PlaceOrder
             }
 
             $order->forceFill(['tax_total' => $taxTotal])->save();
+
+            // Bono de la cuenta (D-55): solo pedidos de la tienda con sesión iniciada; descuenta de los productos.
+            if ($data->bonusId !== null) {
+                if ($fromPanel || $data->userId === null) {
+                    throw new OrderRuleException('Inicia sesión para usar tu bono.');
+                }
+
+                $discount = $this->bonuses->redeem($data->bonusId, $customer, $order, $subtotal);
+                $order->forceFill(['discount_total' => $discount, 'total' => $subtotal - $discount + $shippingFee])->save();
+            }
 
             $this->commissions->open($order);
             // Siempre se pregunta la existencia al proveedor; lo de stock propio se confirma solo (ADR-018).

@@ -16,6 +16,7 @@ use App\Models\ProductVariant;
 use App\Models\ShippingZone;
 use App\Models\User;
 use App\Support\CurrentOrganization;
+use App\Support\PaymentOptions;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -120,11 +121,7 @@ class CreateOrder extends CreateRecord
                             Fields::money('shipping_fee_override', 'Envío acordado (opcional)')->live(onBlur: true)
                                 ->helperText('Vacío = tarifa de la zona.'),
                             Select::make('payment_method')->label('Pago')->required()->native(false)
-                                ->options([
-                                    PaymentMethod::BankTransfer->value => PaymentMethod::BankTransfer->getLabel(),
-                                    PaymentMethod::CashOnDelivery->value => PaymentMethod::CashOnDelivery->getLabel(),
-                                    PaymentMethod::Cash->value => PaymentMethod::Cash->getLabel(),
-                                ])
+                                ->options(fn () => app(PaymentOptions::class)->panelOptions())
                                 ->default(PaymentMethod::BankTransfer->value),
                             TextInput::make('address')->label('Dirección')->required()->minLength(5)->maxLength(200)->columnSpan(['default' => 1, 'sm' => 2]),
                             TextInput::make('neighborhood')->label('Barrio')->maxLength(100),
@@ -155,6 +152,8 @@ class CreateOrder extends CreateRecord
         }
 
         try {
+            $payment = app(PaymentOptions::class)->resolveForPanel((string) $data['payment_method']);
+
             return app(PlaceOrder::class)->handle($items, new CheckoutData(
                 name: trim((string) $data['name']),
                 phone: (string) CheckoutData::normalizePhone((string) $data['phone']),
@@ -164,12 +163,13 @@ class CreateOrder extends CreateRecord
                 neighborhood: filled($data['neighborhood'] ?? null) ? trim((string) $data['neighborhood']) : null,
                 addressDetails: filled($data['address_details'] ?? null) ? trim((string) $data['address_details']) : null,
                 notes: filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
-                paymentMethod: PaymentMethod::from((string) $data['payment_method']),
+                paymentMethod: $payment['method'],
                 acceptsDataPolicy: (bool) ($data['accepts_policy'] ?? false),
                 channel: SalesChannel::from((string) $data['channel']),
                 recordedById: auth()->id(),
                 shippingFeeOverride: $data['shipping_fee_override'] ?? null,
                 sellerId: filled($data['seller_id'] ?? null) ? (int) $data['seller_id'] : null,
+                paymentMethodName: $payment['name'],
             ));
         } catch (OrderRuleException $exception) {
             Notification::make()->danger()->title($exception->getMessage())->send();

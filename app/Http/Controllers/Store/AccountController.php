@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Store;
 
+use App\Domain\Bonuses\CustomerBonuses;
 use App\Http\Controllers\Controller;
 use App\Models\CatalogSource;
 use App\Models\Order;
@@ -35,6 +36,7 @@ class AccountController extends Controller
             'user' => $user,
             'customer' => $user->customer,
             'orders' => $orders,
+            'bonuses' => app(CustomerBonuses::class)->usableFor($user->customer_id),
         ]);
     }
 

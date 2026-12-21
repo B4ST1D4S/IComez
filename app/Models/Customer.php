@@ -58,6 +58,16 @@ class Customer extends Model
         return $this->hasOne(User::class);
     }
 
+    /**
+     * Bonos de descuento (D-55).
+     *
+     * @return HasMany<CustomerBonus, $this>
+     */
+    public function bonuses(): HasMany
+    {
+        return $this->hasMany(CustomerBonus::class)->latest('id');
+    }
+
     /** @return HasMany<Order, $this> */
     public function orders(): HasMany
     {

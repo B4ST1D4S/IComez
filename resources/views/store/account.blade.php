@@ -50,6 +50,25 @@
             </section>
 
             <div class="space-y-6">
+                @if ($bonuses->isNotEmpty())
+                    <section id="bonos" class="card scroll-mt-24 border-emerald-200 p-6" data-account-bonuses>
+                        <h2 class="flex items-center gap-2 font-display text-lg font-semibold"><x-heroicon-o-gift class="size-5 text-emerald-600"/> Mis bonos</h2>
+                        <ul class="mt-3 space-y-2">
+                            @foreach ($bonuses as $bonus)
+                                <li class="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
+                                    <span>
+                                        <span class="block font-semibold">{{ Money::format($bonus->amount) }} de descuento</span>
+                                        <span class="block text-xs opacity-80">
+                                            {{ $bonus->min_purchase ? 'En compras desde '.Money::format($bonus->min_purchase) : 'En tu próxima compra' }}@if ($bonus->expires_at) · vence el {{ $bonus->expires_at->format('d/m/Y') }}@endif
+                                        </span>
+                                    </span>
+                                    <span class="font-mono text-xs font-semibold">{{ $bonus->code }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                        <p class="mt-3 text-xs text-ink-500">Se aplica solo al pagar con tu sesión iniciada. Uno por pedido; no aplica al envío.</p>
+                    </section>
+                @endif
                 <section class="card p-6">
                     <h2 class="font-display text-lg font-semibold">Mis datos</h2>
                     <form method="post" action="{{ route('store.account.update') }}" class="mt-4 space-y-4">

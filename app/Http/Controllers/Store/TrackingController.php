@@ -20,7 +20,7 @@ class TrackingController extends Controller
         abort_unless(strlen($token) === 48 && ctype_alnum($token), 404);
 
         /** @var Order $order */
-        $order = Order::query()->where('tracking_token', $token)->with(['items', 'statusChanges'])->firstOrFail();
+        $order = Order::query()->where('tracking_token', $token)->with(['items.product.images', 'items.product.defaultVariant.offers.catalogSourceItem', 'statusChanges'])->firstOrFail();
 
         // Quien tiene el enlace puede seguir sumando productos mientras no se confirme (ADR-013).
         $canAddMore = $order->acceptsCustomerAdditions() && ! (auth()->user()?->isStaff() ?? false);

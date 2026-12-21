@@ -238,7 +238,7 @@
 
     <div class="mt-5 flex flex-wrap items-center gap-2 text-xs">
         <span class="chip bg-ink-100 text-ink-700">Pago: {{ $order->payment_status->getLabel() }}</span>
-        <span class="chip bg-ink-100 text-ink-700">{{ $order->payment_method->getLabel() }}</span>
+        <span class="chip bg-ink-100 text-ink-700">{{ $order->paymentMethodLabel() }}</span>
         @unless ($closed)
             <span class="ml-auto flex items-center gap-1.5 text-ink-400">
                 <span class="relative flex size-2"><span class="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60"></span><span class="relative inline-flex size-2 rounded-full bg-emerald-500"></span></span>

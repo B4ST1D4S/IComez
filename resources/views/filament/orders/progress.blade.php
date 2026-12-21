@@ -97,7 +97,7 @@
         </div>
         <div class="icz-fact">
             <dt>Método de pago</dt>
-            <dd>{{ $order->payment_method->getLabel() }}<small>{{ $order->channel->getLabel() }}{{ $order->seller ? ' · '.$order->seller->name : '' }}</small></dd>
+            <dd>{{ $order->paymentMethodLabel() }}<small>{{ $order->channel->getLabel() }}{{ $order->seller ? ' · '.$order->seller->name : '' }}</small></dd>
         </div>
     </dl>
 

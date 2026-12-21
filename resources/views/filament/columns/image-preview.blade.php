@@ -1,6 +1,10 @@
 @php
     /** Miniatura con vista ampliada, centrada en la pantalla, al pasar el cursor (o tocar en el celular). */
     $url = $getState();
+    // La ampliada usa la foto grande (1400 px) cuando el registro tiene producto con fotos propias (D-56).
+    $record = $getRecord();
+    $product = $record instanceof \App\Models\Product ? $record : ($record instanceof \App\Models\CatalogChange ? $record->product : null);
+    $large = ($product instanceof \App\Models\Product && $product->relationLoaded('images') ? $product->primaryImage()?->url() : null) ?? $url;
 @endphp
 <div class="px-3 py-2" x-data="{ open: false }">
     @if ($url)
@@ -12,7 +16,7 @@
             <div x-show="open" x-transition.opacity x-on:click="open = false" style="display:none;position:fixed;inset:0;z-index:60;pointer-events:none">
                 <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(340px,80vw);height:min(340px,80vw);
                             padding:10px;border-radius:20px;background:#fff;box-shadow:0 30px 70px -15px rgb(0 0 0 / .55);border:1px solid rgb(0 0 0 / .08)">
-                    <img src="{{ $url }}" alt="" style="display:block;width:100%;height:100%;object-fit:contain;border-radius:12px">
+                    <img src="{{ $large }}" alt="" style="display:block;width:100%;height:100%;object-fit:contain;border-radius:12px">
                 </div>
             </div>
         </template>

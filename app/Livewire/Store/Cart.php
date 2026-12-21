@@ -10,7 +10,6 @@ use App\Domain\Sales\BuyerProfile;
 use App\Domain\Sales\Cart as CartStore;
 use App\Domain\Sales\CartLine;
 use App\Enums\OrderStatus;
-use App\Enums\PaymentMethod;
 use App\Livewire\Store\Concerns\PlacesStoreOrder;
 use App\Models\Order;
 use App\Models\ProductVariant;
@@ -106,9 +105,7 @@ class Cart extends Component
     /** Pedido nuevo: el cliente elige cómo pagará. */
     public function choosePayment(string $method): void
     {
-        $chosen = PaymentMethod::tryFrom($method);
-
-        if ($chosen !== null && app(PaymentOptions::class)->isActive($chosen)) {
+        if (app(PaymentOptions::class)->resolve($method) !== null) {
             $this->paymentMethod = $method;
             $this->resetErrorBag('paymentMethod');
         }
@@ -118,14 +115,14 @@ class Cart extends Component
     public function changeOpenPayment(string $method, ChangePaymentMethod $change): void
     {
         $order = $this->openOrder();
-        $chosen = PaymentMethod::tryFrom($method);
+        $chosen = app(PaymentOptions::class)->resolve($method);
 
         if ($order === null || $chosen === null) {
             return;
         }
 
         try {
-            $change->byCustomer($order, $chosen);
+            $change->byCustomer($order, $chosen['method'], $chosen['name']);
         } catch (OrderRuleException $exception) {
             $this->addError('order', $exception->getMessage());
         }

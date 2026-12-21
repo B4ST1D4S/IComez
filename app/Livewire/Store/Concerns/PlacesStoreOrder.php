@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Store\Concerns;
 
+use App\Domain\Bonuses\CustomerBonuses;
 use App\Domain\Deliveries\Coordinates;
 use App\Domain\Orders\Actions\PlaceOrder;
 use App\Domain\Orders\CheckoutData;
@@ -11,6 +12,7 @@ use App\Domain\Sales\Cart;
 use App\Domain\Sales\CartLine;
 use App\Domain\Sellers\SellerReferrals;
 use App\Enums\PaymentMethod;
+use App\Models\CustomerBonus;
 use App\Models\Order;
 use App\Models\ShippingZone;
 use App\Models\User;
@@ -57,6 +59,9 @@ trait PlacesStoreOrder
 
     public bool $acceptsPolicy = false;
 
+    /** Usar el mejor bono disponible del cliente en este pedido (D-55). */
+    public bool $useBonus = true;
+
     /** Guardar los datos en este dispositivo para el próximo pedido. */
     public bool $rememberMe = true;
 
@@ -82,8 +87,8 @@ trait PlacesStoreOrder
         $this->addressDetails = (string) ($remembered['addressDetails'] ?? '');
         $this->acceptsPolicy = ($remembered['consentVersion'] ?? null) === config('icomez.privacy_policy_version');
 
-        // Solo los medios que el administrador dejó activos (Configuración comercial).
-        $activeMethods = array_map(fn (PaymentMethod $method) => $method->value, app(PaymentOptions::class)->activeMethods());
+        // Solo los medios que el administrador dejó activos, incluidos los propios (Configuración comercial).
+        $activeMethods = array_column(app(PaymentOptions::class)->choices(), 'value');
 
         if (in_array($remembered['paymentMethod'] ?? null, $activeMethods, true)) {
             $this->paymentMethod = (string) $remembered['paymentMethod'];
@@ -134,6 +139,28 @@ trait PlacesStoreOrder
     public function shippingFee(): ?int
     {
         return $this->zone()?->feeFor($this->subtotal());
+    }
+
+    /** Mejor bono del cliente con sesión que aplica a esta compra (D-55). */
+    #[Computed]
+    public function bonus(): ?CustomerBonus
+    {
+        return app(CustomerBonuses::class)->bestFor($this->customerAccount()?->customer_id, $this->subtotal());
+    }
+
+    /** Bono que aún no aplica por compra mínima: para decir cuánto falta. */
+    #[Computed]
+    public function pendingBonus(): ?CustomerBonus
+    {
+        return $this->bonus() === null
+            ? app(CustomerBonuses::class)->usableFor($this->customerAccount()?->customer_id)->sortBy('min_purchase')->first()
+            : null;
+    }
+
+    #[Computed]
+    public function bonusDiscount(): int
+    {
+        return $this->useBonus ? ($this->bonus()?->discountFor($this->subtotal()) ?? 0) : 0;
     }
 
     /** Hay datos completos guardados: se muestra el resumen en lugar del formulario. */
@@ -207,7 +234,7 @@ trait PlacesStoreOrder
             'neighborhood' => [$this->paymentMethod === PaymentMethod::CashOnDelivery->value ? 'required' : 'nullable', 'string', 'max:100'],
             'addressDetails' => ['nullable', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:500'],
-            'paymentMethod' => ['required', Rule::in(array_map(fn (PaymentMethod $method) => $method->value, app(PaymentOptions::class)->activeMethods()))],
+            'paymentMethod' => ['required', Rule::in(array_column(app(PaymentOptions::class)->choices(), 'value'))],
             'acceptsPolicy' => ['accepted'],
             'rememberMe' => ['boolean'],
             'website' => ['max:0'],
@@ -228,6 +255,7 @@ trait PlacesStoreOrder
 
         RateLimiter::hit($key, $this->orderAttemptsDecaySeconds);
         $cart = app(Cart::class);
+        $payment = app(PaymentOptions::class)->resolve($this->paymentMethod) ?? ['method' => PaymentMethod::from($this->paymentMethod), 'name' => null];
         $phone = (string) CheckoutData::normalizePhone($this->phone);
 
         try {
@@ -240,17 +268,19 @@ trait PlacesStoreOrder
                 neighborhood: trim($this->neighborhood) ?: null,
                 addressDetails: trim($this->addressDetails) ?: null,
                 notes: trim($this->notes) ?: null,
-                paymentMethod: PaymentMethod::from($this->paymentMethod),
+                paymentMethod: $payment['method'],
                 acceptsDataPolicy: $this->acceptsPolicy,
                 ipAddress: request()->ip(),
                 userAgent: request()->userAgent(),
                 userId: $this->customerAccount()?->id,
                 sellerId: app(SellerReferrals::class)->sellerFor(request())?->id,
                 location: Coordinates::tryFrom($this->deliveryLocation),
+                bonusId: $this->bonusDiscount() > 0 ? $this->bonus()?->id : null,
+                paymentMethodName: $payment['name'],
             ));
         } catch (OrderRuleException $exception) {
             $this->addError('order', $exception->getMessage());
-            unset($this->lines);
+            unset($this->lines, $this->bonus, $this->pendingBonus, $this->bonusDiscount);
 
             return null;
         }

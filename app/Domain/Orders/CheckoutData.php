@@ -18,6 +18,8 @@ final readonly class CheckoutData
      * @param  ?int  $shippingFeeOverride  Envío acordado con el cliente (solo pedidos del panel).
      * @param  ?int  $sellerId  Vendedor al que se atribuye el pedido (su enlace, su sesión o el panel).
      * @param  ?Coordinates  $location  Punto de entrega que el cliente compartió con su GPS (opcional, D-37).
+     * @param  ?int  $bonusId  Bono de descuento de la cuenta del cliente que se usa en este pedido (D-55).
+     * @param  ?string  $paymentMethodName  Nombre del medio propio cuando el método es «Custom» (D-56).
      */
     public function __construct(
         public string $name,
@@ -38,6 +40,8 @@ final readonly class CheckoutData
         public ?int $shippingFeeOverride = null,
         public ?int $sellerId = null,
         public ?Coordinates $location = null,
+        public ?int $bonusId = null,
+        public ?string $paymentMethodName = null,
     ) {}
 
     /** Convierte un celular colombiano escrito de cualquier forma a 57 + 10 dígitos, o null si no es válido. */

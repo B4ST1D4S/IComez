@@ -5,7 +5,8 @@
     $activeOrders = $this->activeOrders;
     $addsToOpen = $this->addsToOpenOrder;
     $shipping = $addsToOpen ? 0 : $this->shippingFee;
-    $total = $subtotal + ($shipping ?? 0);
+    $bonusDiscount = $addsToOpen ? 0 : $this->bonusDiscount;
+    $total = $subtotal - $bonusDiscount + ($shipping ?? 0);
     $whatsappLink = $this->whatsappLink;
     $onCheckoutPage = request()->routeIs('store.checkout');
     $showForm = $editingDetails || ! $this->hasSavedDetails;
@@ -207,7 +208,7 @@
                                     </div>
                                     <div>
                                         <p class="mb-2 text-xs font-semibold tracking-wide text-ink-500 uppercase">¿Cómo pagas?</p>
-                                        <x-store.payment-options :selected="$openOrder->payment_method->value" action="changeOpenPayment"
+                                        <x-store.payment-options :selected="app(\App\Support\PaymentOptions::class)->valueFor($openOrder->payment_method, $openOrder->payment_method_name)" action="changeOpenPayment"
                                             :cod-allowed="$openOrder->shippingZone?->allows_cash_on_delivery !== false"/>
                                     </div>
                                 </section>
@@ -310,6 +311,9 @@
 
                         {{-- Total y confirmación --}}
                         <footer class="border-t border-ink-100 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                            @unless ($addsToOpen)
+                                <x-store.bonus-row :bonus="$this->bonus" :pending="$this->pendingBonus" :discount="$bonusDiscount" :subtotal="$subtotal" :logged-in="auth()->check()" class="mb-3"/>
+                            @endunless
                             <div class="flex items-baseline justify-between">
                                 <span class="text-sm text-ink-600">
                                     @if ($addsToOpen) Se suma a {{ $openOrder->code }}

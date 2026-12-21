@@ -2,6 +2,7 @@
 
 namespace App\Domain\Orders\Actions;
 
+use App\Domain\Bonuses\CustomerBonuses;
 use App\Domain\Orders\OrderHistory;
 use App\Domain\Orders\OrderInventory;
 use App\Domain\Orders\OrderRuleException;
@@ -78,6 +79,8 @@ class ChangeOrderStatus
 
             if ($target === OrderStatus::Cancelled) {
                 $this->inventory->release($locked);
+                // El bono usado vuelve a quedar disponible para el cliente (D-55).
+                app(CustomerBonuses::class)->release($locked);
             }
 
             if ($target === OrderStatus::Completed && $user !== null) {

@@ -90,7 +90,7 @@ final class OrderProgress
         $toReview = $order->payments->filter(fn (Payment $payment) => $payment->status === PaymentRecordStatus::PendingReview)->count();
 
         return match (true) {
-            $order->payment_status === PaymentStatus::Paid => self::step('paid', 'Pagado', 'done', $order->payment_method->getLabel()),
+            $order->payment_status === PaymentStatus::Paid => self::step('paid', 'Pagado', 'done', $order->paymentMethodLabel()),
             $order->payment_status === PaymentStatus::Refunded, $order->payment_status === PaymentStatus::PartiallyRefunded => self::step('paid', 'Pagado', 'blocked', $order->payment_status->getLabel()),
             $toReview > 0 => self::step('paid', 'Pagado', 'current', $toReview === 1 ? 'Pago por verificar' : "{$toReview} pagos por verificar"),
             $order->payment_status === PaymentStatus::DepositReceived, $order->payment_status === PaymentStatus::PartiallyPaid => self::step('paid', 'Pagado', 'current', 'Abono · saldo por cobrar'),

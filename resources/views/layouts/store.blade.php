@@ -26,7 +26,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#060914">
+    <meta name="theme-color" content="{{ $storeTheme->forcesDark() ? '#060914' : '#ffffff' }}" data-theme-color>
     <title>{{ $pageTitle }}</title>
     <meta name="description" content="{{ $pageDescription }}">
     @if ($noindex)
@@ -44,16 +44,18 @@
         <meta property="og:image" content="{{ $image }}">
     @endif
     {{ $head ?? '' }}
-    {{-- Tema claro/oscuro: preferencia guardada del cliente o, si no eligió, la de su sistema. Antes de pintar, sin parpadeo. --}}
+    {{-- Tema claro/oscuro: preferencia guardada del cliente o, si no eligió, claro (D-55). Antes de pintar, sin parpadeo. --}}
     <script>
         (() => {
-            {{-- Modo: el último elegido en este dispositivo, si no el de la cuenta, si no el del sistema (ADR-015). --}}
+            {{-- Modo: el último elegido en este dispositivo, si no el de la cuenta, si no claro (ADR-015, D-55): la primera visita
+                 se ve como se diseñó aunque el celular esté en modo oscuro; «Automático» sigue disponible en el selector. --}}
             const applyTheme = () => {
-                const mode = localStorage.getItem('icomez-theme') ?? document.documentElement.dataset.accountMode ?? 'system';
+                const mode = localStorage.getItem('icomez-theme') ?? document.documentElement.dataset.accountMode ?? 'light';
                 {{-- Algunos temas (Future Market, Black Friday) se diseñaron sobre negro: siempre oscuros (ADR-019). --}}
                 const forced = document.documentElement.hasAttribute('data-force-dark');
                 const dark = forced || (mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark');
                 document.documentElement.classList.toggle('dark', dark);
+                document.querySelector('meta[data-theme-color]')?.setAttribute('content', dark ? '#060914' : '#ffffff');
             };
             window.icomezApplyTheme = applyTheme;
             applyTheme();
@@ -315,6 +317,10 @@
 
     {{-- Aviso corto de los botones sociales («Guardado», «Enlace copiado»). --}}
     <div x-data x-cloak x-show="$store.social?.toast" x-transition.opacity class="sa-toast" role="status" x-text="$store.social?.toast"></div>
+
+    @if ($viewer === null && ($storefront->organization()?->welcome_invite_enabled ?? true) && ! request()->routeIs('store.login*', 'store.register*', 'store.checkout', 'store.tracking', 'store.privacy', 'store.seller-application*'))
+        <x-store.welcome-invite :bonus-amount="$storefront->organization()?->welcome_bonus_amount ?: null" :hours="$storefront->organization()?->welcome_invite_hours ?? 6"/>
+    @endif
 
     @if ($previewTheme)
         <x-store.theme-preview-bar :theme="$previewTheme"/>

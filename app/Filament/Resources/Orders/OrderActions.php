@@ -19,6 +19,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
 use App\Support\CurrentOrganization;
+use App\Support\PaymentOptions;
 use App\Support\WhatsApp;
 use Closure;
 use Filament\Actions\Action;
@@ -210,15 +211,19 @@ final class OrderActions
             ->visible(fn (Order $record) => self::can('orders.manage') && $record->balanceDue() > 0
                 && ! in_array($record->status, [OrderStatus::Cancelled, OrderStatus::Completed], true))
             ->modalDescription('Si eliges «Contra entrega», el mensajero verá que debe cobrar al entregar y registrará cómo le pagaron.')
-            ->fillForm(fn (Order $record) => ['method' => $record->payment_method->value])
+            ->fillForm(fn (Order $record) => ['method' => app(PaymentOptions::class)->valueFor($record->payment_method, $record->payment_method_name)])
             ->schema([
                 Select::make('method')->label('¿Cómo pagará el cliente?')->required()->native(false)
-                    ->options(collect([PaymentMethod::BankTransfer, PaymentMethod::CashOnDelivery, PaymentMethod::Cash])->mapWithKeys(fn (PaymentMethod $method) => [$method->value => $method->getLabel()])),
+                    ->options(fn () => app(PaymentOptions::class)->panelOptions()),
                 TextInput::make('note')->label('Motivo (opcional)')->maxLength(200),
             ])
-            ->action(fn (Order $record, array $data, Action $action) => self::run($action, 'Método de pago actualizado', fn () => app(ChangePaymentMethod::class)->handle(
-                $record, PaymentMethod::from((string) $data['method']), self::user(), $data['note'] ?? null,
-            )));
+            ->action(function (Order $record, array $data, Action $action): void {
+                $payment = app(PaymentOptions::class)->resolveForPanel((string) $data['method']);
+
+                self::run($action, 'Método de pago actualizado', fn () => app(ChangePaymentMethod::class)->handle(
+                    $record, $payment['method'], self::user(), $data['note'] ?? null, $payment['name'],
+                ));
+            });
     }
 
     public static function whatsapp(): Action

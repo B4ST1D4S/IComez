@@ -37,6 +37,7 @@ final class Permissions
         'orders.logistics' => 'Cambiar el estado logístico de los pedidos',
         'payments.register' => 'Registrar pagos manuales con comprobante',
         'payments.approve' => 'Aprobar o rechazar pagos',
+        'bonuses.manage' => 'Dar y anular bonos de descuento a clientes',
         'shipping.manage' => 'Zonas y tarifas de envío',
         'settings.manage' => 'Configuración comercial de la organización',
         'storefront.manage' => 'Diseño de la tienda: apariencia, banners y secciones del inicio',

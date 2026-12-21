@@ -153,7 +153,7 @@ final class WhatsApp
 
         $lines[] = 'Envío a '.$order->shipping_zone_name.': '.($order->shipping_fee === 0 ? 'gratis' : Money::format($order->shipping_fee));
         $lines[] = '*Total: '.Money::format($order->total).'*';
-        $lines[] = 'Pago: '.$order->payment_method->getLabel();
+        $lines[] = 'Pago: '.$order->paymentMethodLabel();
         $lines[] = '';
         $lines[] = 'Seguimiento: '.$order->trackingUrl();
 

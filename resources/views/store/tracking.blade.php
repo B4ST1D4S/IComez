@@ -53,14 +53,20 @@
                 <h2 class="font-display text-lg font-semibold">Productos</h2>
                 <ul class="mt-4 divide-y divide-ink-100">
                     @foreach ($order->items as $item)
-                        <li class="flex justify-between gap-4 py-3 text-sm">
-                            <span><span class="font-semibold">{{ $item->quantity }} ×</span> {{ $item->displayName() }}</span>
+                        <li class="flex items-center justify-between gap-4 py-3 text-sm">
+                            <span class="flex min-w-0 items-center gap-3">
+                                <x-product-thumb :product="$item->product" :alt="$item->displayName()" :size="52"/>
+                                <span><span class="font-semibold">{{ $item->quantity }} ×</span> {{ $item->displayName() }}</span>
+                            </span>
                             <span class="font-medium whitespace-nowrap">{{ Money::format($item->line_total) }}</span>
                         </li>
                     @endforeach
                 </ul>
                 <dl class="mt-3 space-y-2 border-t border-ink-100 pt-4 text-sm">
                     <div class="flex justify-between"><dt class="text-ink-600">Subtotal</dt><dd>{{ Money::format($order->subtotal) }}</dd></div>
+                    @if ($order->discount_total > 0)
+                        <div class="flex justify-between text-emerald-700"><dt>Bono de descuento</dt><dd>−{{ Money::format($order->discount_total) }}</dd></div>
+                    @endif
                     <div class="flex justify-between"><dt class="text-ink-600">Envío</dt><dd>{{ $order->shipping_fee === 0 ? 'Gratis' : Money::format($order->shipping_fee) }}</dd></div>
                     <div class="flex justify-between border-t border-ink-100 pt-3 text-base font-semibold"><dt>Total</dt><dd class="font-display">{{ Money::format($order->total) }}</dd></div>
                 </dl>

@@ -34,7 +34,7 @@ class ViewOrder extends ViewRecord
         /** @var Order $order */
         $order = parent::resolveRecord($key);
 
-        return $order->loadMissing('items.supplierOffer.supplier');
+        return $order->loadMissing(['items.supplierOffer.supplier', 'items.product.images', 'items.product.defaultVariant.offers.catalogSourceItem']);
     }
 
     public function hasCombinedRelationManagerTabsWithContent(): bool

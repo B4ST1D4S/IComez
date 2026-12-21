@@ -15,7 +15,6 @@ use App\Filament\Resources\Orders\RelationManagers\StatusChangesRelationManager;
 use App\Filament\Support\Fields;
 use App\Models\Delivery;
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\Shipment;
 use App\Models\SupplierConfirmation;
 use BackedEnum;
@@ -89,10 +88,11 @@ class OrderResource extends Resource
             ->defaultSort('placed_at', 'desc')
             // Se actualiza sola: pedidos nuevos y cambios del mensajero o del cliente sin recargar.
             ->poll('15s')
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['supplierConfirmations.supplier', 'shipments', 'delivery.courier', 'payments']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['supplierConfirmations.supplier', 'shipments', 'delivery.courier', 'payments', 'items.product.images', 'items.product.defaultVariant.offers.catalogSourceItem']))
             ->columns([
                 TextColumn::make('code')->label('Pedido')->fontFamily('mono')->size('sm')->searchable()->weight('medium')
                     ->description(fn (Order $record) => $record->channel->getLabel()),
+                ViewColumn::make('products')->label('Productos')->view('filament.orders.items-thumbs'),
                 TextColumn::make('customer_name')->label('Cliente')->searchable()
                     ->description(fn (Order $record) => $record->customer_phone),
                 ViewColumn::make('progress')->label('Progreso')->view('filament.orders.progress-compact'),
@@ -100,7 +100,7 @@ class OrderResource extends Resource
                 TextColumn::make('total')->label('Total')->alignEnd()->weight('semibold')->formatStateUsing(fn ($state) => Fields::cop($state))->sortable(),
                 TextColumn::make('status')->label('Comercial')->badge()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('payment_status')->label('Pago')->badge()
-                    ->description(fn (Order $record) => $record->payment_method->getLabel()),
+                    ->description(fn (Order $record) => $record->paymentMethodLabel()),
                 TextColumn::make('logistics_status')->label('Logística')->badge()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('placed_at')->label('Fecha')->dateTime('d/m/Y g:i a', 'America/Bogota')->sortable()
                     ->description(fn (Order $record) => $record->placed_at->diffForHumans()),
@@ -128,7 +128,6 @@ class OrderResource extends Resource
      */
     public static function infolist(Schema $schema): Schema
     {
-        $canSeeCosts = auth()->user()?->can('offers.view_costs') ?? false;
         $bogota = 'America/Bogota';
 
         return $schema->columns(3)->components([
@@ -143,21 +142,12 @@ class OrderResource extends Resource
                 ->compact()
                 ->columnSpan(['default' => 3, 'lg' => 2])
                 ->schema([
-                    // Filas compactas (se leen igual en el celular): producto a la izquierda,
-                    // «cantidad × precio» y total a la derecha.
-                    RepeatableEntry::make('items')->hiddenLabel()->columns(['default' => 3])
-                        ->schema([
-                            TextEntry::make('product_name')->hiddenLabel()->columnSpan(2)->weight('medium')
-                                ->formatStateUsing(fn ($state, OrderItem $record) => $record->displayName())
-                                ->helperText(fn (OrderItem $record) => collect([$record->supplierShortCode(), $record->sku, $record->fulfillment_source->getLabel()])->filter()->implode(' · ')),
-                            TextEntry::make('line_total')->hiddenLabel()->alignEnd()->weight('semibold')
-                                ->formatStateUsing(fn ($state) => Fields::cop($state))
-                                ->helperText(fn (OrderItem $record) => $record->quantity.' × '.Fields::cop($record->unit_price)
-                                    .($canSeeCosts && $record->unit_cost !== null ? ' · costo '.Fields::cop($record->unit_cost) : '')),
-                        ]),
+                    // Filas compactas con foto (D-56): miniatura, producto, «cantidad × precio» y total.
+                    ViewEntry::make('items')->hiddenLabel()->view('filament.orders.items'),
                     TextEntry::make('totals')->hiddenLabel()->alignEnd()
                         ->state(fn (Order $record) => collect([
                             'Subtotal '.Fields::cop($record->subtotal),
+                            $record->discount_total > 0 ? 'Bono −'.Fields::cop($record->discount_total) : null,
                             'Envío '.($record->shipping_fee === 0 ? 'gratis' : Fields::cop($record->shipping_fee)),
                             $record->tax_total > 0 ? 'IVA incluido '.Fields::cop($record->tax_total) : null,
                         ])->filter()->implode('  ·  '))

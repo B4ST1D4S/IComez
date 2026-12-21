@@ -14,6 +14,8 @@ enum PaymentMethod: string implements HasLabel
     case CashOnDelivery = 'cash_on_delivery';
     case Cash = 'cash';
     case Gateway = 'gateway';
+    /** Medio propio creado en Configuración comercial (D-56); su nombre va en orders.payment_method_name. */
+    case Custom = 'custom';
 
     public function getLabel(): string
     {
@@ -22,13 +24,14 @@ enum PaymentMethod: string implements HasLabel
             self::CashOnDelivery => 'Contra entrega',
             self::Cash => 'Efectivo',
             self::Gateway => 'Pasarela de pago',
+            self::Custom => 'Otro medio',
         };
     }
 
     /** Métodos que el cliente puede escoger en la tienda. */
     public function isOfferedInStore(): bool
     {
-        return in_array($this, [self::BankTransfer, self::CashOnDelivery], true);
+        return in_array($this, [self::BankTransfer, self::CashOnDelivery, self::Custom], true);
     }
 
     public function customerDescription(): string
@@ -38,6 +41,7 @@ enum PaymentMethod: string implements HasLabel
             self::CashOnDelivery => 'Pagas cuando recibes tu pedido: en efectivo, transferencia o Nequi al mensajero.',
             self::Cash => 'Pago en efectivo.',
             self::Gateway => 'Pago en línea.',
+            self::Custom => 'Te contamos los detalles por WhatsApp.',
         };
     }
 
@@ -49,6 +53,7 @@ enum PaymentMethod: string implements HasLabel
             self::CashOnDelivery => 'Pagas al recibir: efectivo, transferencia o Nequi.',
             self::Cash => 'Pago en efectivo.',
             self::Gateway => 'PSE, tarjeta y más. Muy pronto.',
+            self::Custom => 'Te contamos los detalles por WhatsApp.',
         };
     }
 }

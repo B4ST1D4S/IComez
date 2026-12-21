@@ -19,7 +19,7 @@ use App\Support\PaymentOptions;
  */
 class ChangePaymentMethod
 {
-    public function handle(Order $order, PaymentMethod $method, User $user, ?string $note = null): Order
+    public function handle(Order $order, PaymentMethod $method, User $user, ?string $note = null, ?string $name = null): Order
     {
         if (! $user->can('orders.manage')) {
             throw new OrderRuleException('No tienes permiso para cambiar el método de pago.');
@@ -33,11 +33,11 @@ class ChangePaymentMethod
             throw new OrderRuleException('Ese método de pago no se puede asignar al pedido.');
         }
 
-        return $this->apply($order, $method, $user, $note);
+        return $this->apply($order, $method, $user, $note, $name);
     }
 
     /** El cliente cambia el método de su pedido mientras sigue en confirmación (ADR-013). */
-    public function byCustomer(Order $order, PaymentMethod $method): Order
+    public function byCustomer(Order $order, PaymentMethod $method, ?string $name = null): Order
     {
         if (! $order->acceptsCustomerAdditions()) {
             throw new OrderRuleException("El pedido {$order->code} ya fue confirmado. Escríbenos por WhatsApp para cambiar el pago.");
@@ -51,24 +51,31 @@ class ChangePaymentMethod
             throw new OrderRuleException('En tu zona no tenemos contra entrega.');
         }
 
-        return $this->apply($order, $method, null, 'Cambiado por el cliente desde la tienda');
+        return $this->apply($order, $method, null, 'Cambiado por el cliente desde la tienda', $name);
     }
 
-    private function apply(Order $order, PaymentMethod $method, ?User $user, ?string $note): Order
+    private function apply(Order $order, PaymentMethod $method, ?User $user, ?string $note, ?string $name = null): Order
     {
         if ($order->balanceDue() <= 0) {
             throw new OrderRuleException('El pedido ya está pagado.');
         }
 
-        if ($order->payment_method === $method) {
+        // Medio propio (D-56): solo uno de los activos en Configuración comercial.
+        $name = $method === PaymentMethod::Custom ? $name : null;
+
+        if ($method === PaymentMethod::Custom && ! collect(app(PaymentOptions::class)->activeCustom())->contains('name', $name)) {
+            throw new OrderRuleException('Ese medio de pago no está disponible.');
+        }
+
+        if ($order->payment_method === $method && $order->payment_method_name === $name) {
             return $order;
         }
 
-        $previous = $order->payment_method;
-        $order->forceFill(['payment_method' => $method])->save();
+        $previous = $order->paymentMethodLabel();
+        $order->forceFill(['payment_method' => $method, 'payment_method_name' => $name])->save();
 
         OrderHistory::record($order, 'payment', $order->payment_status->value, $order->payment_status->value, $user,
-            'Método de pago: '.$previous->getLabel().' → '.$method->getLabel().(filled($note) ? ' · '.trim((string) $note) : ''));
+            'Método de pago: '.$previous.' → '.$order->paymentMethodLabel().(filled($note) ? ' · '.trim((string) $note) : ''));
 
         // Si con el nuevo método despacha el proveedor, se crea su guía (D-36). Las ya creadas
         // con otro método siguen visibles para que el equipo decida si cancelarlas.

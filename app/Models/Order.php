@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property PaymentStatus $payment_status
  * @property LogisticsStatus $logistics_status
  * @property PaymentMethod $payment_method
+ * @property ?string $payment_method_name Nombre del medio propio (D-56), p. ej. «Sistema de separado»
  * @property string $customer_name
  * @property string $customer_phone
  * @property ?string $customer_email
@@ -196,6 +197,14 @@ class Order extends Model
     public function approvedPaymentsTotal(): int
     {
         return (int) $this->payments()->where('status', 'approved')->sum('amount');
+    }
+
+    /** Cómo paga el cliente, con el nombre del medio propio si aplica (D-56). */
+    public function paymentMethodLabel(): string
+    {
+        return $this->payment_method === PaymentMethod::Custom && filled($this->payment_method_name)
+            ? (string) $this->payment_method_name
+            : $this->payment_method->getLabel();
     }
 
     public function balanceDue(): int
