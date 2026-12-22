@@ -5,6 +5,7 @@ use App\Domain\Catalog\CatalogRuleException;
 use App\Enums\AvailabilityStatus;
 use App\Enums\ProductStatus;
 use App\Filament\Resources\Products\Pages\EditProduct;
+use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Livewire\Store\AddToCart;
 use App\Models\Category;
 use App\Models\ProductVariant;
@@ -85,4 +86,31 @@ it('quien no puede publicar no ve los botones de agotado (D-58)', function () {
 
     expect(fn () => app(ToggleProductSoldOut::class)->markSoldOut($variant->product, auth()->user()))
         ->toThrow(CatalogRuleException::class);
+});
+
+it('la lista muestra «Agotado» también cuando el proveedor lo agotó, y la ficha muestra el proveedor (D-58)', function () {
+    actingAsRole('admin');
+    $soldOut = soldOutCandidate(AvailabilityStatus::OutOfStock);
+    $available = soldOutCandidate();
+
+    Livewire::test(ListProducts::class)
+        ->assertTableColumnFormattedStateSet('status', 'Agotado', $soldOut->product)
+        ->assertTableColumnFormattedStateSet('status', 'Publicado', $available->product);
+
+    $supplier = $soldOut->preferredOffer()->sole()->supplier;
+
+    Livewire::test(EditProduct::class, ['record' => $soldOut->product_id])
+        ->assertSee('Proveedor')
+        ->assertSee($supplier->name)
+        ->assertSee('Agotada')
+        ->assertSee('porque el proveedor no lo tiene');
+});
+
+it('sin permiso de ver proveedores la ficha no muestra el proveedor (D-58)', function () {
+    actingAsRole('marketing');
+    $variant = soldOutCandidate();
+    $supplier = $variant->preferredOffer()->sole()->supplier;
+
+    Livewire::test(EditProduct::class, ['record' => $variant->product_id])
+        ->assertDontSee($supplier->name);
 });

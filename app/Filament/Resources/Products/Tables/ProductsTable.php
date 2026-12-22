@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Products\Tables;
 
 use App\Domain\Analytics\Period;
+use App\Domain\Catalog\Actions\ToggleProductSoldOut;
 use App\Domain\Catalog\ProductPromotions;
 use App\Domain\Pricing\InvalidPricingException;
 use App\Domain\Pricing\PriceBreakdown;
@@ -40,7 +41,7 @@ class ProductsTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['category.parent', 'brand', 'images', 'organization', 'defaultVariant.offers.supplier', 'defaultVariant.offers.catalogSourceItem']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['category.parent', 'brand', 'images', 'organization', 'defaultVariant.offers.supplier', 'defaultVariant.offers.catalogSourceItem', 'variants.offers']))
             ->defaultSort('updated_at', 'desc')
             ->striped()
             ->columns([
@@ -51,7 +52,11 @@ class ProductsTable
                     ->extraCellAttributes(['style' => 'min-width:13rem;max-width:22rem'])
                     ->description(fn (Product $record) => $record->code.($record->reference ? ' · Ref. '.$record->reference : '').($record->category ? ' · '.$record->category->name : '')),
                 ...array_map(fn (TextColumn $column) => $column->hidden(fn ($livewire) => ProductQuickEdit::isOn($livewire)), self::pricingColumns()),
-                TextColumn::make('status')->label('Estado')->badge()->sortable(),
+                // Publicado pero sin nada que vender (el proveedor lo agotó): se muestra «Agotado» como en la tienda (D-58).
+                TextColumn::make('status')->label('Estado')->badge()->sortable()
+                    ->formatStateUsing(fn (Product $record) => self::looksSoldOut($record) ? ProductStatus::OutOfStock->getLabel() : $record->status->getLabel())
+                    ->color(fn (Product $record) => self::looksSoldOut($record) ? ProductStatus::OutOfStock->getColor() : $record->status->getColor())
+                    ->tooltip(fn (Product $record) => $record->status === ProductStatus::Published && self::looksSoldOut($record) ? 'Publicado, pero el proveedor lo reporta agotado. Puedes quitarlo desde la ficha con «Quitar agotado».' : null),
                 TextColumn::make('store_rank')->label('Puesto')->sortable()->alignCenter()->badge()->color('primary')
                     ->formatStateUsing(fn (?int $state) => $state !== null ? 'Nº '.$state : null)->placeholder('—')
                     ->tooltip('Puesto en la tienda (botón «Primero en la tienda»). Vacío = orden de siempre.')->toggleable(),
@@ -281,5 +286,11 @@ class ProductsTable
         }
 
         return self::$breakdowns[$record][0];
+    }
+
+    /** Agotado por estado o porque ninguna variante se puede vender (mismo criterio que la tienda). */
+    private static function looksSoldOut(Product $record): bool
+    {
+        return app(ToggleProductSoldOut::class)->isSoldOut($record);
     }
 }

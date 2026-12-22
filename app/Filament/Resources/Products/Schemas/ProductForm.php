@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Domain\Catalog\Actions\ToggleProductSoldOut;
 use App\Domain\Catalog\ProductReference;
 use App\Enums\ProductStatus;
 use App\Filament\Support\Fields;
@@ -133,7 +134,9 @@ class ProductForm
 
         $price = $record->storePrice() ?? $record->variants()->where('is_active', true)->min('price');
         $variants = $record->variants()->where('is_active', true)->count();
-        $color = match ($record->status) {
+        $soldOut = app(ToggleProductSoldOut::class)->isSoldOut($record->loadMissing('variants.offers.supplier'));
+        $statusLabel = $soldOut ? ProductStatus::OutOfStock->getLabel() : $record->status->getLabel();
+        $color = $soldOut ? '#e11d48' : match ($record->status) {
             ProductStatus::Published => '#16a34a',
             ProductStatus::Archived, ProductStatus::Rejected => '#6b7280',
             ProductStatus::OutOfStock, ProductStatus::Paused => '#d97706',
@@ -144,10 +147,32 @@ class ProductForm
         $html = '<div style="font-size:13px">'
             .'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px">'
             .'<span style="font-family:ui-monospace,monospace;opacity:.75">'.e((string) $record->code).'</span>'
-            .'<span style="background:'.$color.'1f;color:'.$color.';border-radius:999px;padding:2px 10px;font-weight:700;font-size:12px">'.e($record->status->getLabel()).'</span></div>'
+            .'<span style="background:'.$color.'1f;color:'.$color.';border-radius:999px;padding:2px 10px;font-weight:700;font-size:12px">'.e($statusLabel).'</span></div>'
             .$row('Precio en la tienda', $price !== null ? e(Fields::cop((int) $price)) : '<span style="color:#d97706">Sin precio</span>')
             .$row('Variantes', (string) $variants)
             .$row('Fotos', (string) $record->images()->count());
+
+        // Proveedor y lo que reporta (D-58): solo quien puede ver datos de proveedores.
+        if (auth()->user()?->can('offers.view_costs') ?? false) {
+            $offers = $record->variants->where('is_active', true)->flatMap(fn ($variant) => $variant->offers)->where('is_active', true)->unique('id');
+
+            foreach ($offers as $offer) {
+                $availability = $offer->availability_status;
+                $tone = $availability->allowsSelling() ? '#16a34a' : '#e11d48';
+                $html .= $row(
+                    'Proveedor',
+                    e($offer->supplier->name).'<br><span style="font-size:12px;font-weight:600;color:'.$tone.'">'.e($availability->getLabel()).'</span>',
+                );
+            }
+
+            if ($offers->isEmpty()) {
+                $html .= $row('Proveedor', '<span style="opacity:.6">Sin proveedor</span>');
+            }
+        }
+
+        if ($soldOut && $record->status === ProductStatus::Published) {
+            $html .= '<p style="margin-top:8px;padding:6px 10px;border-radius:8px;background:#fff1f2;color:#be123c;font-size:12px">En la tienda se ve «Agotado» porque el proveedor no lo tiene. Usa «Quitar agotado» si sabes que sí hay.</p>';
+        }
 
         if ($record->status === ProductStatus::Published) {
             $html .= '<a href="'.e($record->storeUrl()).'" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-weight:600;color:var(--primary-600)">Ver en la tienda ↗</a>';
