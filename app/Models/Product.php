@@ -227,7 +227,10 @@ class Product extends Model
      */
     public function storeVariants(): Collection
     {
-        return $this->variants->filter(fn (ProductVariant $variant) => $variant->is_active && $variant->price !== null)->values();
+        // Cada variante conoce su producto sin otra consulta (isSellable revisa si está agotado).
+        return $this->variants->filter(fn (ProductVariant $variant) => $variant->is_active && $variant->price !== null)
+            ->each(fn (ProductVariant $variant) => $variant->relationLoaded('product') || $variant->setRelation('product', $this))
+            ->values();
     }
 
     /** Precio «desde» para tarjetas: el menor entre las variantes vendibles (o todas si ninguna lo es). */

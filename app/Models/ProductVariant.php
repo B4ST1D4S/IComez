@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ProductStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToOrganization;
 use Database\Factories\ProductVariantFactory;
@@ -153,6 +154,15 @@ class ProductVariant extends Model
     public function isSellable(): bool
     {
         if (! $this->is_active || $this->price === null) {
+            return false;
+        }
+
+        // Producto marcado «Agotado» (a mano o por la sincronización): se ve, pero no se vende (D-58).
+        $productStatus = $this->relationLoaded('product')
+            ? $this->product->status
+            : $this->product()->value('status');
+
+        if ($productStatus === ProductStatus::OutOfStock || $productStatus === ProductStatus::OutOfStock->value) {
             return false;
         }
 

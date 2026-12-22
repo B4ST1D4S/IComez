@@ -118,7 +118,7 @@ class ProductsTable
             ->toolbarActions([
                 ProductStatusActions::applySuggestedPrice(),
                 ProductStatusActions::publishWithSuggestedPrice(),
-                BulkActionGroup::make(ProductStatusActions::bulk())->label('Cambiar estado'),
+                BulkActionGroup::make([...ProductStatusActions::bulkSoldOut(), ...ProductStatusActions::bulk()])->label('Cambiar estado'),
                 ProductQuickEdit::bulkEdit(),
                 ProductBulkActions::promote(),
                 ProductBulkActions::removePromotion(),

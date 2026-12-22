@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Products\Pages;
 use App\Domain\Catalog\Actions\ApplySuggestedPrice;
 use App\Domain\Catalog\Actions\PublishWithSuggestedPrice;
 use App\Domain\Catalog\Actions\SyncProductPhotos;
+use App\Domain\Catalog\Actions\ToggleProductSoldOut;
 use App\Domain\Catalog\CatalogRuleException;
 use App\Enums\ProductStatus;
 use App\Filament\Resources\Products\ProductResource;
@@ -31,7 +32,10 @@ class EditProduct extends EditRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return $this->product()->code.' · '.$this->product()->status->getLabel();
+        $product = $this->product();
+        $soldOutBySupplier = $product->status === ProductStatus::Published && app(ToggleProductSoldOut::class)->isSoldOut($product);
+
+        return $product->code.' · '.$product->status->getLabel().($soldOutBySupplier ? ' · Agotado en la tienda (el proveedor no lo tiene)' : '');
     }
 
     protected function getHeaderActions(): array
@@ -39,6 +43,9 @@ class EditProduct extends EditRecord
         // Cada botón guarda antes lo que se escribió en el formulario (ganancia, costo…),
         // así nunca valida contra datos viejos.
         $statusActions = array_map(fn (Action $action) => $action->before(fn () => $this->saveBeforeAction()), ProductStatusActions::forRecord());
+        $soldOutActions = array_map(fn (Action $action) => $action
+            ->before(fn () => $this->saveBeforeAction())
+            ->after(fn () => $this->redirect($this->getUrl(['record' => $this->product()]), navigate: true)), ProductStatusActions::soldOut());
 
         return [
             Action::make('publishSuggested')
@@ -83,6 +90,7 @@ class EditProduct extends EditRecord
                     Notification::make()->success()->title($changed > 0 ? 'Precio sugerido aplicado' : 'El precio ya era el sugerido')->send();
                     $this->redirect($this->getUrl(['record' => $this->product()]), navigate: true);
                 }),
+            ...$soldOutActions,
             ...array_slice($statusActions, 0, 3),
             ActionGroup::make([
                 ...array_slice($statusActions, 3),
