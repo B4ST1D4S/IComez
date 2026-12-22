@@ -91,14 +91,18 @@
                             @php
                                 $off = $deals->discountOf($product);
                                 $before = $product->storeCompareAtPrice();
+                                $soldOut = ! $product->isAvailableInStore();
                             @endphp
-                            <a href="{{ $product->storeUrl() }}" wire:navigate class="cf-tile">
+                            <a href="{{ $product->storeUrl() }}" wire:navigate @class(['cf-tile', 'is-soldout' => $soldOut])>
                                 <span class="cf-tile-img"><x-store.product-image :product="$product" :eager="$loop->parent->first && $loop->first"/></span>
-                                @if ($off > 0)<span class="cf-off">-{{ $off }}%</span>@endif
+                                @if ($off > 0 && ! $soldOut)<span class="cf-off">-{{ $off }}%</span>@endif
                                 <span class="cf-tile-name">{{ $product->name }}</span>
                                 <span class="cf-tile-price">
-                                    {{ \App\Support\Money::format($product->storePrice()) }}
-                                    @if ($off > 0 && $before)<s>{{ \App\Support\Money::format($before) }}</s>@endif
+                                    <span>
+                                        {{ \App\Support\Money::format($product->storePrice()) }}
+                                        @if ($off > 0 && $before)<s>{{ \App\Support\Money::format($before) }}</s>@endif
+                                    </span>
+                                    @if ($soldOut)<span class="cf-soldout" data-sold-out>Agotado</span>@endif
                                 </span>
                             </a>
                         @endforeach

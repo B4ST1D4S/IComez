@@ -3,6 +3,7 @@
 use App\Domain\Sales\Cart as CartStore;
 use App\Domain\Storefront\StorefrontRuleException;
 use App\Domain\Storefront\StoreThemes;
+use App\Enums\AvailabilityStatus;
 use App\Enums\ChristmasPalette;
 use App\Enums\StoreTheme;
 use App\Filament\Resources\StoreSections\Pages\ManageStoreSections;
@@ -268,6 +269,23 @@ it('Vitrina Confianza muestra de entrada buscador, ofertas reales, tendencia y s
 
     $this->organization->forceFill(['legal_name' => 'IComez S.A.S.', 'tax_id' => '901234567-1'])->save();
     $this->get('/')->assertOk()->assertSee('IComez S.A.S. · NIT 901234567-1');
+});
+
+it('Vitrina Confianza marca como agotado lo que no se puede vender (D-57)', function () {
+    $admin = themeStaff('admin');
+    foreach (StoreSections::suggested() as $attributes) {
+        StoreSection::query()->create($attributes);
+    }
+    $soldOut = sellableVariant(price: 625_000, availability: AvailabilityStatus::OutOfStock);
+    app(StoreThemes::class)->publishTheme($this->organization, StoreTheme::Trust, $admin);
+
+    $this->get('/')->assertOk()
+        ->assertSee($soldOut->product->name)
+        ->assertSee('cf-tile is-soldout', false)
+        ->assertSee('data-sold-out', false);
+
+    $soldOut->preferredOffer->update(['availability_status' => AvailabilityStatus::ReportedAvailable]);
+    $this->get('/')->assertOk()->assertDontSee('data-sold-out', false);
 });
 
 it('la franja superior se oculta y se vuelve a mostrar con un clic desde Estilo de la tienda (D-51)', function () {
