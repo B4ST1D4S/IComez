@@ -262,3 +262,24 @@ it('abre las páginas nuevas del catálogo y las oculta a quien no gestiona la s
 
     $this->actingAs($marketing)->get('/admin/novedades-catalogo')->assertForbidden();
 });
+
+it('cada novedad explica qué significa y se marca revisada con un clic en su fila', function () {
+    $user = actingAsRole('purchasing');
+    $source = sourceImporting();
+    app(CatalogSynchronizer::class)->sync($source, [external('A', 10_000)], user: $user);
+    $item = CatalogSourceItem::query()->sole();
+
+    expect(CatalogChangeType::Created->hint())->toContain('Elige su categoría');
+
+    Livewire::test(ListCatalogSourceItems::class)
+        ->set('activeTab', 'all')
+        ->assertTableActionVisible('reviewChange', $item)
+        ->callTableAction('reviewChange', $item)
+        ->assertNotified('Novedad revisada');
+
+    expect(CatalogChange::query()->whereNull('reviewed_at')->count())->toBe(0);
+
+    Livewire::test(ListCatalogSourceItems::class)
+        ->set('activeTab', 'all')
+        ->assertTableActionHidden('reviewChange', $item->fresh());
+});

@@ -18,6 +18,7 @@ use App\Models\Category;
 use App\Models\User;
 use App\Support\Spreadsheet;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
@@ -128,6 +129,7 @@ class CatalogSourceItemResource extends Resource
                     ->extraAttributes(['style' => 'min-width:10rem']),
                 TextColumn::make('novelty')->label('Novedad')->badge()->visibleFrom('md')
                     ->state(fn (CatalogSourceItem $record) => $record->pendingChange()?->type)
+                    ->tooltip(fn (CatalogSourceItem $record) => $record->pendingChange()?->type->hint())
                     ->placeholder('—'),
                 TextColumn::make('unit_cost')->label('Costo')->alignEnd()->sortable()->visible($canSeeCosts)->visibleFrom('md')
                     ->formatStateUsing(fn ($state) => Fields::cop((int) $state))
@@ -166,6 +168,16 @@ class CatalogSourceItemResource extends Resource
                     ->options(fn () => CatalogSource::query()->with('supplier')->get()->mapWithKeys(fn (CatalogSource $source) => [$source->id => $source->supplier->name])),
                 SelectFilter::make('external_category')->label('Categoría del proveedor')->multiple()->searchable()
                     ->options(fn () => CatalogSourceItem::query()->distinct()->orderBy('external_category')->pluck('external_category', 'external_category')),
+            ])
+            // Marca la novedad de la fila como revisada sin tener que seleccionarla.
+            ->recordActions([
+                Action::make('reviewChange')->label('Revisado')->icon(Heroicon::OutlinedCheck)->color('gray')
+                    ->iconButton()->tooltip('Marcar la novedad como revisada')
+                    ->visible(fn (CatalogSourceItem $record) => $canManage() && $record->pendingChange() !== null)
+                    ->action(function (CatalogSourceItem $record): void {
+                        self::markReviewed([$record]);
+                        Notification::make()->success()->title('Novedad revisada')->send();
+                    }),
             ])
             ->toolbarActions([
                 BulkAction::make('categorize')->label('Asignar categoría')->icon(Heroicon::OutlinedTag)->color('primary')

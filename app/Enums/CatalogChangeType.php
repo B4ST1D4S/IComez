@@ -34,6 +34,20 @@ enum CatalogChangeType: string implements HasColor, HasIcon, HasLabel
         };
     }
 
+    /** Qué pasó y qué conviene hacer: se muestra al pasar el cursor sobre la etiqueta. */
+    public function hint(): string
+    {
+        return match ($this) {
+            self::Created => 'Ya es un producto tuyo (importado, sin publicar). Elige su categoría, revisa el precio y publícalo.',
+            self::Discovered => 'El proveedor tiene este producto nuevo y aún no está en IComez. Impórtalo si te interesa.',
+            self::CostUp => 'El proveedor subió el precio de compra. Revisa el precio de venta para no perder ganancia.',
+            self::CostDown => 'El proveedor bajó el precio de compra. Puedes ganar más o bajar el precio.',
+            self::OutOfStock => 'El proveedor ya no lo publica: en la tienda se ve agotado. Si sabes que sí hay, usa «Quitar agotado» en el producto.',
+            self::BackInStock => 'El proveedor lo volvió a publicar. Revisa el precio si hace falta.',
+            self::SupplierUpdate => 'El proveedor cambió algo desde su portal (costo, disponibilidad o cantidad). Revísalo.',
+        };
+    }
+
     public function getColor(): string
     {
         return match ($this) {

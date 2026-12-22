@@ -93,7 +93,7 @@ class CatalogChangeResource extends Resource
                     ->extraCellAttributes(['style' => 'min-width:13rem;max-width:22rem'])
                     ->description(fn (CatalogChange $record) => collect([$record->product?->code, $record->product?->category->name ?? ($record->product ? 'Sin categoría' : $record->external_category)])->filter()->implode(' · '))
                     ->url(fn (CatalogChange $record) => $record->product ? ProductResource::getUrl('edit', ['record' => $record->product]) : null),
-                TextColumn::make('type')->label('Novedad')->badge()->sortable(),
+                TextColumn::make('type')->label('Novedad')->badge()->sortable()->tooltip(fn (CatalogChange $record) => $record->type->hint()),
                 TextColumn::make('cost_change')->label('Costo')->alignEnd()->visible($canSeeCosts)
                     ->state(fn (CatalogChange $record) => $record->new_cost === null ? null : Fields::cop($record->new_cost))
                     ->description(fn (CatalogChange $record) => $record->old_cost === null ? null : 'antes '.Fields::cop($record->old_cost).' ('.self::signed($record->costChangePercent()).' %)')
