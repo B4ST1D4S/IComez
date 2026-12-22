@@ -4,9 +4,12 @@ namespace App\Filament\Resources\Suppliers\Tables;
 
 use App\Enums\PaymentTerms;
 use App\Enums\SupplierStatus;
+use App\Filament\Resources\Suppliers\SupplierResource;
 use App\Models\Supplier;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\TextInputColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -49,6 +52,10 @@ class SuppliersTable
                 TrashedFilter::make(),
             ])
             ->recordActions([
+                Action::make('responses')->label('Lo que registró')->icon(Heroicon::OutlinedClipboardDocumentList)->color('gray')
+                    ->iconButton()->tooltip('Ver lo que registró en su enlace de precios (y lo que dejó sin costo)')
+                    ->visible(fn () => auth()->user()?->can('offers.view_costs') ?? false)
+                    ->url(fn (Supplier $record) => SupplierResource::getUrl('responses', ['record' => $record])),
                 EditAction::make(),
                 RestoreAction::make(),
             ])

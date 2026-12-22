@@ -11,6 +11,7 @@ use App\Filament\Resources\CatalogChanges\Pages\ListCatalogChanges;
 use App\Filament\Resources\CatalogSources\Pages\ListCatalogSources;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Suppliers\Pages\EditSupplier;
+use App\Filament\Resources\Suppliers\Pages\SupplierPriceResponses;
 use App\Jobs\SyncCatalogSourceJob;
 use App\Livewire\Supplier\PriceSheet;
 use App\Models\CatalogChange;
@@ -456,4 +457,41 @@ it('el Excel sale en el mismo orden y filtro que la hoja, con la prioridad prime
     expect(SupplierPrices::columns($link->priorities())[0])->toBe('Prioridad')
         ->and(array_column($rows, 1))->toBe([$second->code, $first->code])
         ->and(array_column($rows, 0))->toBe(['Prioridad 1', 'Prioridad 2']);
+});
+
+it('«Lo que registró» muestra lo que el proveedor guardó en su enlace y lo que dejó sin costo (D-60)', function () {
+    $user = actingAsRole('admin');
+    $supplier = Supplier::factory()->create();
+    $noCost = pendingOffer($supplier, ['supplier_reference' => 'SINCOSTO-1']);
+    $withCost = pendingOffer($supplier, ['supplier_reference' => 'CONCOSTO-1']);
+    $waiting = pendingOffer($supplier, ['supplier_reference' => 'ESPERA-1']);
+
+    // El proveedor responde por su enlace: a uno le pone costo, al otro solo precio sugerido y cantidad.
+    app(SupplierPrices::class)->record($supplier, [
+        $noCost->id => ['cost' => '', 'suggested_price' => '25.000', 'available' => true, 'quantity' => '4'],
+        $withCost->id => ['cost' => '12.000', 'suggested_price' => '', 'available' => true, 'quantity' => ''],
+    ]);
+
+    Livewire::test(SupplierPriceResponses::class, ['record' => $supplier->id])
+        ->assertOk()
+        ->assertSet('activeTab', 'without_cost')
+        ->assertCanSeeTableRecords([$noCost])
+        ->assertCanNotSeeTableRecords([$withCost, $waiting])
+        ->assertSee('Sin costo')
+        ->assertSee('$25.000')
+        ->set('activeTab', 'answered')
+        ->assertCanSeeTableRecords([$noCost, $withCost])
+        ->assertCanNotSeeTableRecords([$waiting])
+        ->set('activeTab', 'waiting')
+        ->assertCanSeeTableRecords([$waiting])
+        ->assertCanNotSeeTableRecords([$noCost, $withCost]);
+
+    Livewire::test(EditSupplier::class, ['record' => $supplier->id])->assertActionVisible('responses');
+});
+
+it('quien no ve costos no entra a «Lo que registró» (D-60)', function () {
+    actingAsRole('marketing');
+    $supplier = Supplier::factory()->create();
+
+    Livewire::test(SupplierPriceResponses::class, ['record' => $supplier->id])->assertForbidden();
 });
