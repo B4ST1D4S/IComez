@@ -1,5 +1,5 @@
 {{-- Neo Commerce (ADR-019): foto a sangre con el nombre y el precio encima, estilo campaña. --}}
-<article {{ $attributes->class('st-tcard nc-card group') }}>
+<article {{ $attributes->class(['st-tcard nc-card group', 'is-soldout' => ! $available]) }}>
     <a href="{{ $product->storeUrl() }}" wire:navigate class="nc-media" tabindex="-1">
         <x-store.product-image :product="$product" class="nc-img"/>
     </a>
@@ -15,6 +15,7 @@
             @if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
             @if ($compareAt)<s>{{ \App\Support\Money::format($compareAt) }}</s>@endif
         </p>
+        <x-store.sold-out-tag :available="$available" class="relative z-10 self-start"/>
         @include('store.themes.cards._actions', ['buyClass' => 'nc-buy', 'plusClass' => 'nc-plus', 'optionClass' => 'nc-buy'])
     </div>
 </article>

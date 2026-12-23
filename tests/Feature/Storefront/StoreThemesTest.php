@@ -312,6 +312,23 @@ it('en la portada lo agotado va al final y solo completa si faltan disponibles (
         ->and(app(Storefront::class)->availableFirst($products, 2)->modelKeys())->not->toContain($soldOut->product_id);
 });
 
+it('todos los estilos muestran «Agotado» y no dejan pedir lo agotado (D-65)', function (StoreTheme $theme) {
+    $admin = themeStaff('admin');
+    foreach (StoreSections::suggested() as $attributes) {
+        StoreSection::query()->create($attributes);
+    }
+    sellableVariant(price: 99_000, productAttributes: ['name' => 'Parlante Disponible']);
+    sellableVariant(price: 625_000, productAttributes: ['name' => 'Triwiler Agotado'], availability: AvailabilityStatus::OutOfStock);
+    app(StoreThemes::class)->publishTheme($this->organization, $theme, $admin);
+
+    $this->get('/')->assertOk();
+    $this->get(route('store.catalog'))->assertOk()
+        ->assertSee('Triwiler Agotado')
+        ->assertSee('data-sold-out', false)
+        ->assertSee('Lo quiero: pedir Parlante Disponible', false)
+        ->assertDontSee('Lo quiero: pedir Triwiler Agotado', false);
+})->with(fn () => StoreTheme::cases());
+
 it('la franja superior se oculta y se vuelve a mostrar con un clic desde Estilo de la tienda (D-51)', function () {
     $admin = themeStaff('admin');
 

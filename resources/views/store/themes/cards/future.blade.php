@@ -1,5 +1,5 @@
 {{-- Future Market (ADR-019): tarjeta tipo consola de vidrio con borde de neón animado. --}}
-<article {{ $attributes->class('st-tcard fx-card group') }}>
+<article {{ $attributes->class(['st-tcard fx-card group', 'is-soldout' => ! $available]) }}>
     <a href="{{ $product->storeUrl() }}" wire:navigate class="fx-media" tabindex="-1">
         <x-store.supplier-mark :product="$product"/>
         <span class="fx-hud" aria-hidden="true"></span>

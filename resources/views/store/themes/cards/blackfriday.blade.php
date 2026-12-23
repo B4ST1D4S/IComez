@@ -14,7 +14,7 @@
     $multi = $slides->count() > 1;
     $slideMs = max(app(\App\Support\SocialSettings::class)->slideMs(), 2200);
 @endphp
-<article {{ $attributes->class(['st-tcard bf-card group', 'is-deal' => $isDeal]) }}
+<article {{ $attributes->class(['st-tcard bf-card group', 'is-deal' => $isDeal, 'is-soldout' => ! $available]) }}
     @if ($multi)
         x-data="{
             i: 0, n: {{ $slides->count() }}, armed: false, timer: null,
@@ -48,7 +48,7 @@
     </a>
     <x-store.social-actions :product="$product"/>
     <div class="bf-body">
-        <p class="bf-label">{{ $isDeal ? 'Black Friday' : 'Disponible' }}</p>
+        <p class="bf-label" @unless ($available) data-sold-out @endunless>{{ ! $available ? 'Agotado' : ($isDeal ? 'Black Friday' : 'Disponible') }}</p>
         <h3 class="bf-name"><a href="{{ $product->storeUrl() }}" wire:navigate class="after:absolute after:inset-0">{{ $product->name }}</a></h3>
         @if ($compareAt)<p class="bf-before">{{ \App\Support\Money::format($compareAt) }}</p>@endif
         <p class="bf-price">@if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/></p>

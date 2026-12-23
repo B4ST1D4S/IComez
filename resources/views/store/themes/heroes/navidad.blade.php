@@ -139,6 +139,7 @@
                         <span class="xm-gift-img"><x-store.product-image :product="$product"/></span>
                         <span class="xm-gift-name">{{ $product->name }}</span>
                         <span class="xm-gift-price">{{ \App\Support\Money::format($product->storePrice()) }}</span>
+                        <x-store.sold-out-tag :product="$product"/>
                     </a>
                 @endforeach
             </div>

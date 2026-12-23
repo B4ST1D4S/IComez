@@ -30,6 +30,7 @@
                         <span class="fx-float-img"><x-store.product-image :product="$product"/></span>
                         <span class="fx-float-name">{{ $product->name }}</span>
                         <span class="fx-float-price">{{ \App\Support\Money::format($product->storePrice()) }}</span>
+                        <x-store.sold-out-tag :product="$product"/>
                     </a>
                 @endforeach
             @endif

@@ -21,7 +21,7 @@
     $slides = $images->take(6)->values();
     $multi = ! $videoUrl && $slides->count() > 1;
 @endphp
-<article {{ $attributes->class('st-tcard sc-card group') }} style="--sc-slide: {{ $slideMs }}ms"
+<article {{ $attributes->class(['st-tcard sc-card group', 'is-soldout' => ! $available]) }} style="--sc-slide: {{ $slideMs }}ms"
     @if ($videoUrl)
         x-data="{ still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             play() { if (this.still) return; const video = this.$refs.video; video.preload = 'auto'; video.play().catch(() => {}) },
@@ -82,6 +82,7 @@
             @if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
             @if ($compareAt)<s>{{ \App\Support\Money::format($compareAt) }}</s>@endif
         </p>
+        <x-store.sold-out-tag :available="$available" class="relative z-10 self-start"/>
         @include('store.themes.cards._actions', ['buyClass' => 'sc-buy', 'plusClass' => 'sc-plus', 'optionClass' => 'sc-buy', 'wrapClass' => 'sc-actions'])
     </div>
 </article>

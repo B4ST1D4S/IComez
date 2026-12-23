@@ -58,6 +58,7 @@
                 @if ($starOff > 0)<span class="bf-star-off"><b>-{{ $starOff }}%</b><small>OFF</small></span>@endif
                 <span class="bf-star-img"><x-store.product-image :product="$star"/></span>
                 <span class="bf-star-info">
+                    <x-store.sold-out-tag :product="$star" class="self-start"/>
                     <span class="bf-star-name">{{ $star->name }}</span>
                     <span class="bf-star-price">
                         {{ \App\Support\Money::format($star->storePrice()) }}
@@ -72,6 +73,7 @@
                     @if ($off > 0)<span class="bf-deal-off">-{{ $off }}%</span>@endif
                     <span class="bf-deal-name">{{ $product->name }}</span>
                     <span class="bf-deal-price">{{ \App\Support\Money::format($product->storePrice()) }}</span>
+                    <x-store.sold-out-tag :product="$product"/>
                 </a>
             @endforeach
         </div>

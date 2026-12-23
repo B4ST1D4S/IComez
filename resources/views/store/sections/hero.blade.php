@@ -52,6 +52,7 @@
                     </div>
                     <p class="mt-3 truncate text-xs font-medium text-ink-600">{{ $product->name }}</p>
                     <p class="font-display text-sm font-semibold">{{ \App\Support\Money::format($product->storePrice()) }}</p>
+                    <x-store.sold-out-tag :product="$product" class="mt-1"/>
                 </a>
             @endforeach
         </div>

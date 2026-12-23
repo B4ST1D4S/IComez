@@ -65,7 +65,8 @@ class StoreDeals
      */
     public function showcase(Collection $heroProducts, int $limit = 4): Collection
     {
-        $deals = $this->topDeals($limit);
+        // Lo agotado va al final y solo completa si faltan disponibles (D-65).
+        $deals = $this->storefront->availableFirst($this->topDeals(max($limit, 12)), $limit);
 
         if ($this->storefront->seasonCategoryIds() === []) {
             return $deals->isNotEmpty() ? $deals : $heroProducts->take($limit);
@@ -75,8 +76,8 @@ class StoreDeals
             ->sortByDesc(fn (Product $product) => $this->discountOf($product));
         $seasonProducts = $heroProducts->filter(fn (Product $product) => $this->storefront->isSeasonProduct($product));
 
-        return $seasonDeals->merge($seasonProducts)->merge($deals)->merge($heroProducts)
-            ->unique('id')->take($limit)->values();
+        return $this->storefront->availableFirst($seasonDeals->merge($seasonProducts)->merge($deals)->merge($heroProducts)
+            ->unique('id')->values(), $limit);
     }
 
     public function discountOf(Product $product): int

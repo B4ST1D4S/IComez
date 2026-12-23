@@ -1,5 +1,5 @@
 {{-- Mega Market (ADR-019): tarjeta de marketplace con «Antes», «Ahorras» y compra rápida. --}}
-<article {{ $attributes->class('st-tcard mg-card group') }}>
+<article {{ $attributes->class(['st-tcard mg-card group', 'is-soldout' => ! $available]) }}>
     <a href="{{ $product->storeUrl() }}" wire:navigate class="mg-media" tabindex="-1">
         <x-store.supplier-mark :product="$product"/>
         <x-store.product-image :product="$product" class="mg-img"/>
