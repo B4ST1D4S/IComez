@@ -6,6 +6,7 @@ use App\Domain\Catalog\Actions\ApplySuggestedPrice;
 use App\Domain\Catalog\CatalogRuleException;
 use App\Domain\CatalogSync\CatalogSyncException;
 use App\Domain\CatalogSync\CategorizeCatalogItems;
+use App\Domain\CatalogSync\SyncProgress;
 use App\Enums\CatalogChangeType;
 use App\Filament\Resources\CatalogSourceItems\Pages\ListCatalogSourceItems;
 use App\Filament\Resources\Products\Tables\ProductsTable;
@@ -89,9 +90,11 @@ class CatalogSourceItemResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with([
                 'offer.variant.product.defaultVariant.offers', 'offer.variant.product.organization', 'offer.variant.product.category.parent',
-                'catalogChanges', 'mapping',
+                'catalogChanges', 'mapping', 'source.supplier',
             ]))
             ->defaultSort('last_seen_at', 'desc')
+            // Se actualiza sola (D-62): cada 5 s mientras sincroniza u organiza en segundo plano, y cada 30 s el resto del tiempo.
+            ->poll(fn () => self::isWorkingInBackground() ? '5s' : '30s')
             ->searchPlaceholder('Buscar por nombre o referencia')
             ->columns([
                 ViewColumn::make('image')->label('')->view('filament.columns.image-preview')->visibleFrom('sm')
@@ -127,11 +130,21 @@ class CatalogSourceItemResource extends Resource
                         }
                     })
                     ->extraAttributes(['style' => 'min-width:10rem']),
-                TextColumn::make('novelty')->label('Novedad')->badge()->visibleFrom('md')
+                // Proveedor del catálogo (D-61): siempre a mano desde el ícono de columnas.
+                TextColumn::make('supplier')->label('Proveedor')->visible($canSeeCosts)->toggleable()
+                    ->state(fn (CatalogSourceItem $record) => $record->source->supplier->name)
+                    ->wrap(),
+                TextColumn::make('external_category')->label('Categoría del proveedor')->toggleable(isToggledHiddenByDefault: true)->wrap(),
+                TextColumn::make('external_id')->label('Referencia del proveedor')->fontFamily('mono')->toggleable(isToggledHiddenByDefault: true)->copyable(),
+                TextColumn::make('reported_quantity')->label('Cantidad que reporta')->numeric()->alignEnd()->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('reference_price')->label('Precio detal del proveedor')->alignEnd()->visible($canSeeCosts)->toggleable(isToggledHiddenByDefault: true)
+                    ->formatStateUsing(fn ($state) => $state !== null ? Fields::cop((int) $state) : null)->placeholder('—'),
+                TextColumn::make('last_seen_at')->label('Visto por última vez')->since()->sortable()->dateTimeTooltip('d/m/Y h:i a')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('novelty')->label('Novedad')->badge()->visibleFrom('md')->toggleable()
                     ->state(fn (CatalogSourceItem $record) => $record->pendingChange()?->type)
                     ->tooltip(fn (CatalogSourceItem $record) => $record->pendingChange()?->type->hint())
                     ->placeholder('—'),
-                TextColumn::make('unit_cost')->label('Costo')->alignEnd()->sortable()->visible($canSeeCosts)->visibleFrom('md')
+                TextColumn::make('unit_cost')->label('Costo')->alignEnd()->sortable()->visible($canSeeCosts)->visibleFrom('md')->toggleable()
                     ->formatStateUsing(fn ($state) => Fields::cop((int) $state))
                     ->description(function (CatalogSourceItem $record): ?string {
                         $change = $record->pendingChange();
@@ -141,7 +154,7 @@ class CatalogSourceItemResource extends Resource
                     ->color(fn (CatalogSourceItem $record) => match ($record->pendingChange()?->type) {
                         CatalogChangeType::CostUp => 'danger', CatalogChangeType::CostDown => 'success', default => null,
                     }),
-                TextColumn::make('price')->label('Precio de venta')->alignEnd()->weight(FontWeight::Bold)->visibleFrom('md')
+                TextColumn::make('price')->label('Precio de venta')->alignEnd()->weight(FontWeight::Bold)->visibleFrom('md')->toggleable()
                     ->state(fn (CatalogSourceItem $record) => $record->product()?->defaultVariant?->price)
                     ->formatStateUsing(fn ($state) => Fields::cop((int) $state))
                     ->placeholder('—')
@@ -242,6 +255,15 @@ class CatalogSourceItemResource extends Resource
     }
 
     /** @param Collection<int, CatalogSourceItem> $items */
+    /** Hay una sincronización o una organización por categorías en curso. */
+    public static function isWorkingInBackground(): bool
+    {
+        $organizationId = auth()->user()?->organization_id;
+
+        return ($organizationId !== null && CategorizeCatalogItemsJob::isRunning($organizationId))
+            || CatalogSource::query()->pluck('id')->contains(fn (int $id) => SyncProgress::get($id) !== null);
+    }
+
     private static function categorizeInBackground(Collection $items, Category $category, bool $remember, bool $autoPublish): void
     {
         $user = self::user();
@@ -252,11 +274,12 @@ class CatalogSourceItemResource extends Resource
             return;
         }
 
+        CategorizeCatalogItemsJob::markRunning($user->organization_id);
         CategorizeCatalogItemsJob::dispatch($items->modelKeys(), $category->id, $user->id, $remember, $autoPublish);
 
         Notification::make()->success()
             ->title("Organizando {$items->count()} productos en {$category->name}")
-            ->body('Se hace en segundo plano y tarda unos minutos. Puedes seguir trabajando; recarga la página para ver el avance.')
+            ->body('Se hace en segundo plano y tarda unos minutos. Puedes seguir trabajando: la pantalla se actualiza sola.')
             ->send();
     }
 

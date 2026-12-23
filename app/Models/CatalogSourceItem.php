@@ -156,6 +156,8 @@ class CatalogSourceItem extends Model
             ->whereColumn('catalog_changes.catalog_source_id', 'catalog_source_items.catalog_source_id')
             ->whereColumn('catalog_changes.external_id', 'catalog_source_items.external_id')
             ->whereNull('catalog_changes.reviewed_at')
-            ->whereIn('catalog_changes.type', array_map(fn (CatalogChangeType $type) => $type->value, $types)));
+            ->whereIn('catalog_changes.type', array_map(fn (CatalogChangeType $type) => $type->value, $types))
+            // Solo la última pendiente: es la que se ve en la fila (D-62).
+            ->whereRaw('catalog_changes.id = (select max(latest.id) from catalog_changes latest where latest.catalog_source_id = catalog_changes.catalog_source_id and latest.external_id = catalog_changes.external_id and latest.reviewed_at is null)'));
     }
 }

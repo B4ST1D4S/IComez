@@ -283,3 +283,50 @@ it('cada novedad explica qué significa y se marca revisada con un clic en su fi
         ->set('activeTab', 'all')
         ->assertTableActionHidden('reviewChange', $item->fresh());
 });
+
+it('la sincronización muestra el proveedor y deja elegir columnas (D-61)', function () {
+    $user = actingAsRole('purchasing');
+    $source = sourceImporting();
+    app(CatalogSynchronizer::class)->sync($source, [external('A', 10_000)], user: $user);
+    $item = CatalogSourceItem::query()->sole();
+
+    Livewire::test(ListCatalogSourceItems::class)
+        ->set('activeTab', 'all')
+        ->assertTableColumnVisible('supplier')
+        ->assertTableColumnStateSet('supplier', $source->supplier->name, $item)
+        ->assertCanRenderTableColumn('supplier')
+        ->assertTableColumnExists('external_id')
+        ->assertCanNotRenderTableColumn('external_id');
+});
+
+it('las tarjetas cuentan la última novedad pendiente, la misma que se ve en la fila (D-62)', function () {
+    $user = actingAsRole('purchasing');
+    $source = sourceImporting();
+    $sync = app(CatalogSynchronizer::class);
+    $sync->sync($source, [external('A', 10_000)], user: $user);
+    CatalogChange::query()->update(['reviewed_at' => now()]);
+    $sync->sync($source, [external('A', 8_000)]);
+    $item = CatalogSourceItem::query()->sole();
+
+    expect(CatalogSourceItem::query()->withPendingChange([CatalogChangeType::CostDown])->count())->toBe(1);
+
+    // Llega una novedad más reciente de otro tipo: ya no cuenta como «Bajó el costo».
+    CatalogChange::query()->create([
+        'catalog_source_id' => $source->id, 'external_id' => 'A', 'external_name' => 'PRODUCTO A',
+        'type' => CatalogChangeType::SupplierUpdate, 'product_id' => $item->product()?->id,
+    ]);
+
+    expect(CatalogSourceItem::query()->withPendingChange([CatalogChangeType::CostDown])->count())->toBe(0)
+        ->and(CatalogSourceItem::query()->withPendingChange([CatalogChangeType::SupplierUpdate])->count())->toBe(1)
+        ->and($item->fresh()->pendingChange()?->type)->toBe(CatalogChangeType::SupplierUpdate);
+});
+
+it('la pantalla de sincronización se actualiza sola, más seguido si trabaja en segundo plano (D-62)', function () {
+    $user = actingAsRole('purchasing');
+
+    Livewire::test(ListCatalogSourceItems::class)->assertSeeHtml('wire:poll.30s');
+
+    CategorizeCatalogItemsJob::markRunning($user->organization_id);
+    expect(CatalogSourceItemResource::isWorkingInBackground())->toBeTrue();
+    Livewire::test(ListCatalogSourceItems::class)->assertSeeHtml('wire:poll.5s');
+});
