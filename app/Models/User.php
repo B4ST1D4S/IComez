@@ -159,7 +159,36 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             && ($this->hasRole(Permissions::SUPER_ADMIN) || $this->organization_id === $product->organization_id);
     }
 
-    /** Portal al que pertenece: customer | seller | supplier | null (personal). */
+    /**
+     * Nombres de todos sus roles (una persona puede tener varios, D-63).
+     *
+     * @return list<string>
+     */
+    public function roleNames(): array
+    {
+        return $this->roles->pluck('name')->map(fn ($name) => (string) $name)->values()->all();
+    }
+
+    /**
+     * Portales a los que puede entrar, en orden: customer, seller, supplier, courier (D-63).
+     * El personal también los tiene si además es vendedor o mensajero.
+     *
+     * @return list<string>
+     */
+    public function portals(): array
+    {
+        $names = $this->roleNames();
+
+        return array_values(array_filter(array_keys(Permissions::PORTAL_ROLES), fn (string $role) => in_array($role, $names, true)));
+    }
+
+    /** Puede entrar a este portal (aunque además tenga otros roles). */
+    public function hasPortal(string $portal): bool
+    {
+        return in_array($portal, $this->portals(), true);
+    }
+
+    /** Portal principal: customer | seller | supplier | courier | null (personal). */
     public function portal(): ?string
     {
         if ($this->isStaff()) {

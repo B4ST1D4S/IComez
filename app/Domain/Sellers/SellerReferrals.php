@@ -100,7 +100,7 @@ class SellerReferrals
     {
         $user = $request->user();
 
-        if ($user instanceof User && $user->portal() === 'seller') {
+        if ($user instanceof User && $user->hasPortal('seller')) {
             return $user->is_active ? $user : null;
         }
 

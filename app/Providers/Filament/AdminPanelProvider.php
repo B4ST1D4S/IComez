@@ -84,6 +84,13 @@ class AdminPanelProvider extends PanelProvider
             ->userMenuItems([
                 Action::make('store')->label('Ver tienda')->icon(Heroicon::OutlinedBuildingStorefront)
                     ->url(fn (): string => route('store.home'), shouldOpenInNewTab: true),
+                // Si además es vendedor o mensajero, su portal queda a un clic (D-63).
+                Action::make('sellerPortal')->label('Mi portal de vendedor')->icon(Heroicon::OutlinedMegaphone)
+                    ->url(fn (): string => route('store.seller-portal'))
+                    ->visible(fn (): bool => auth()->user() instanceof User && auth()->user()->hasPortal('seller')),
+                Action::make('courierPortal')->label('Mi portal de mensajero')->icon(Heroicon::OutlinedTruck)
+                    ->url(fn (): string => route('store.courier-portal'))
+                    ->visible(fn (): bool => auth()->user() instanceof User && auth()->user()->hasPortal('courier')),
             ])
             ->navigationGroups([
                 NavigationGroup::make('Ventas'),

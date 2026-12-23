@@ -20,6 +20,8 @@
     $social = app(\App\Support\SocialSettings::class);
     // Accesos a «Descubre» y «Guardados» solo donde el estilo tiene los botones (opcionales, ADR-020).
     $socialHere = $social->showsFor($storeTheme);
+    // Quien tiene varios roles (p. ej. vendedor y mensajero) elige a cuál entrar (D-63).
+    $accountPlaces = $viewer instanceof \App\Models\User ? \App\Http\Controllers\Store\AuthController::destinationsFor($viewer) : [];
 @endphp
 <!DOCTYPE html>
 <html lang="es-CO" class="h-full" data-palette="{{ $appearance->paletteFor($viewer)->value }}" @if ($storeTheme !== \App\Enums\StoreTheme::Original) data-theme="{{ $storeTheme->value }}" @endif @if ($storeTheme->forcesDark()) data-force-dark @endif @if ($storeTheme === \App\Enums\StoreTheme::Christmas) data-xmas="{{ $appearance->christmasPalette()->value }}" @endif @if ($accountMode = $appearance->modeFor($viewer)) data-account-mode="{{ $accountMode }}" @endif>
@@ -205,11 +207,29 @@
                 <x-store.theme-picker :palettes="$appearance->canChoose($viewer) ? $appearance->palettesFor($viewer) : []" :current="$appearance->paletteFor($viewer)" :signed-in="$viewer !== null" :offers-palettes="count($appearance->choosablePalettes()) > 1" :preview-all="$viewer?->can('storefront.manage') ?? false"/>
                 @auth
                     @php($account = auth()->user())
-                    <a href="{{ \App\Http\Controllers\Store\AuthController::homeFor($account) }}"
-                       class="hidden items-center lg:flex gap-2 rounded-full py-1.5 pr-3 pl-1.5 text-sm font-medium text-ink-700 transition hover:bg-ink-100">
-                        <span class="brand-gradient grid size-8 place-items-center rounded-full text-xs font-bold">{{ mb_strtoupper(mb_substr($account->name, 0, 1)) }}</span>
-                        <span class="hidden sm:inline">{{ $account->isStaff() ? 'Panel' : ($account->portal() === 'customer' ? 'Mi cuenta' : 'Mi portal') }}</span>
-                    </a>
+                    @if (count($accountPlaces) > 1)
+                        <div x-data="{ places: false }" @click.outside="places = false" @keydown.escape.window="places = false" class="relative hidden lg:block">
+                            <button type="button" @click="places = ! places" :aria-expanded="places" data-account-places
+                                    class="flex items-center gap-2 rounded-full py-1.5 pr-3 pl-1.5 text-sm font-medium text-ink-700 transition hover:bg-ink-100">
+                                <span class="brand-gradient grid size-8 place-items-center rounded-full text-xs font-bold">{{ mb_strtoupper(mb_substr($account->name, 0, 1)) }}</span>
+                                <span>{{ $accountPlaces[0]['label'] }}</span>
+                                <x-heroicon-m-chevron-down class="size-4 text-ink-400"/>
+                            </button>
+                            <div x-cloak x-show="places" x-transition.origin.top.right class="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-ink-100 bg-surface p-1.5 shadow-xl">
+                                @foreach ($accountPlaces as $place)
+                                    <a href="{{ $place['url'] }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-800 transition hover:bg-ink-50">
+                                        <x-dynamic-component :component="$place['icon']" class="size-5 text-volt-600"/>{{ $place['label'] }}
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @else
+                        <a href="{{ \App\Http\Controllers\Store\AuthController::homeFor($account) }}"
+                           class="hidden items-center lg:flex gap-2 rounded-full py-1.5 pr-3 pl-1.5 text-sm font-medium text-ink-700 transition hover:bg-ink-100">
+                            <span class="brand-gradient grid size-8 place-items-center rounded-full text-xs font-bold">{{ mb_strtoupper(mb_substr($account->name, 0, 1)) }}</span>
+                            <span class="hidden sm:inline">{{ $account->isStaff() ? 'Panel' : ($account->portal() === 'customer' ? 'Mi cuenta' : 'Mi portal') }}</span>
+                        </a>
+                    @endif
                 @else
                     <a href="{{ route('store.login') }}" class="hidden items-center gap-1.5 lg:flex rounded-full px-3 py-2 text-sm font-semibold text-ink-800 transition hover:bg-ink-100">
                         <x-heroicon-o-user-circle class="size-6"/><span class="hidden sm:inline">Ingresar</span>

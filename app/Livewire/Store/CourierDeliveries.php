@@ -230,7 +230,7 @@ class CourierDeliveries extends Component
     {
         $user = auth()->user();
 
-        if (! $user instanceof User || $user->portal() !== 'courier') {
+        if (! $user instanceof User || ! $user->hasPortal('courier')) {
             abort(403);
         }
 

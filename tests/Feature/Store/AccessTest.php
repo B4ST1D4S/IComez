@@ -302,7 +302,7 @@ it('al crear un usuario o darle nueva contraseña se envían sus datos por corre
 
     Livewire::test(ManageUsers::class)
         ->callTableAction('createUser', data: [
-            'name' => 'Juan Martín', 'email' => 'juanmartin@example.com', 'phone' => '573142166210', 'role' => 'seller',
+            'name' => 'Juan Martín', 'email' => 'juanmartin@example.com', 'phone' => '573142166210', 'portal_roles' => ['seller'],
             'send_via' => [AccountCredentials::WHATSAPP, AccountCredentials::EMAIL],
         ])
         ->assertHasNoTableActionErrors()

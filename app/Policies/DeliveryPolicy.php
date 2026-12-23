@@ -14,7 +14,7 @@ class DeliveryPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->can('orders.view') || $user->portal() === 'courier';
+        return $user->can('orders.view') || $user->hasPortal('courier');
     }
 
     public function view(User $user, Delivery $delivery): bool
@@ -49,6 +49,6 @@ class DeliveryPolicy
 
     private function isAssignedCourier(User $user, Delivery $delivery): bool
     {
-        return $user->portal() === 'courier' && $delivery->courier_id === $user->id;
+        return $user->hasPortal('courier') && $delivery->courier_id === $user->id;
     }
 }

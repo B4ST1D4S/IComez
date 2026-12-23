@@ -26,7 +26,7 @@ class EnsurePortal
             abort(403, 'Tu cuenta está desactivada.');
         }
 
-        if ($user->portal() !== $portal) {
+        if (! $user->hasPortal($portal)) {
             return redirect(AuthController::homeFor($user));
         }
 

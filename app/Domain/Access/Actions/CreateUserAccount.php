@@ -13,29 +13,33 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * El administrador crea un usuario (personal, vendedor, proveedor o cliente) con una
+ * El administrador crea un usuario (personal, vendedor, mensajero, proveedor o cliente) con una
  * contraseña generada que se muestra una sola vez (ADR-011). Requiere users.manage.
+ * Puede llevar varios roles a la vez (p. ej. vendedor y mensajero); los permisos se suman (D-63).
  */
 class CreateUserAccount
 {
     /**
+     * @param  string|list<string>  $roles
      * @return array{user: User, password: string}
      */
-    public function handle(string $name, string $email, ?string $phone, string $role, User $by, ?int $supplierId = null): array
+    public function handle(string $name, string $email, ?string $phone, string|array $roles, User $by, ?int $supplierId = null): array
     {
         if (! $by->can('users.manage')) {
             throw new AccessRuleException('No tienes permiso para crear usuarios.');
         }
 
-        self::assertCanAssignRole($role, $by);
+        $roles = self::normalizeRoles($roles, $by);
+        $isSupplier = in_array('supplier', $roles, true);
+        $isCustomer = in_array('customer', $roles, true);
 
-        if ($role === 'supplier' && ($supplierId === null || ! Supplier::query()->whereKey($supplierId)->exists())) {
-            throw new AccessRuleException('Elige el proveedor al que pertenece el usuario.');
+        if ($isSupplier) {
+            self::assertSupplier($supplierId);
         }
 
         $normalizedPhone = $phone !== null && $phone !== '' ? CheckoutData::normalizePhone($phone) : null;
 
-        if (in_array($role, ['customer', 'seller'], true) && $normalizedPhone === null) {
+        if (array_intersect($roles, ['customer', 'seller']) !== [] && $normalizedPhone === null) {
             throw new AccessRuleException('Escribe un celular colombiano válido.');
         }
 
@@ -47,14 +51,14 @@ class CreateUserAccount
 
         $password = Str::password(14, symbols: false);
 
-        $user = DB::transaction(function () use ($name, $email, $normalizedPhone, $role, $supplierId, $password): User {
+        $user = DB::transaction(function () use ($name, $email, $normalizedPhone, $roles, $isSupplier, $isCustomer, $supplierId, $password): User {
             $user = new User(['name' => trim($name), 'email' => $email, 'phone' => $normalizedPhone, 'password' => $password, 'is_active' => true]);
             $user->forceFill([
                 'organization_id' => app(CurrentOrganization::class)->getOrFail()->id,
-                'supplier_id' => $role === 'supplier' ? $supplierId : null,
+                'supplier_id' => $isSupplier ? $supplierId : null,
             ]);
 
-            if ($role === 'customer') {
+            if ($isCustomer) {
                 $customer = Customer::query()->firstOrCreate(['phone' => $normalizedPhone], ['name' => trim($name), 'email' => $email]);
 
                 if (User::query()->where('customer_id', $customer->id)->exists()) {
@@ -65,12 +69,48 @@ class CreateUserAccount
             }
 
             $user->save();
-            $user->assignRole($role);
+            $user->assignRole($roles);
 
             return $user;
         });
 
         return ['user' => $user, 'password' => $password];
+    }
+
+    /**
+     * Valida y ordena los roles elegidos: al menos uno, todos válidos, superadministrador solo
+     * lo da otro superadministrador, y proveedor o cliente van solos (D-63).
+     *
+     * @param  string|list<string>  $roles
+     * @return list<string>
+     */
+    public static function normalizeRoles(string|array $roles, User $by): array
+    {
+        $roles = array_values(array_unique(array_filter(array_map('strval', (array) $roles), fn (string $role) => $role !== '')));
+
+        if ($roles === []) {
+            throw new AccessRuleException('Elige al menos un rol.');
+        }
+
+        foreach ($roles as $role) {
+            self::assertCanAssignRole($role, $by);
+        }
+
+        $exclusive = array_values(array_intersect($roles, Permissions::EXCLUSIVE_ROLES));
+
+        if ($exclusive !== [] && count($roles) > 1) {
+            throw new AccessRuleException('El rol '.Permissions::roleLabel($exclusive[0]).' va solo: no se combina con otros roles.');
+        }
+
+        return $roles;
+    }
+
+    /** El usuario proveedor debe quedar unido a un proveedor existente. */
+    public static function assertSupplier(?int $supplierId): void
+    {
+        if ($supplierId === null || ! Supplier::query()->whereKey($supplierId)->exists()) {
+            throw new AccessRuleException('Elige el proveedor al que pertenece el usuario.');
+        }
     }
 
     /** Solo un superadministrador puede dar el rol de superadministrador. */

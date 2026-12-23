@@ -8,7 +8,7 @@
     $social = app(\App\Support\SocialSettings::class);
     $visible = $variant === 'feed' || $social->showsFor(\App\Support\ActiveStoreTheme::get());
     $viewer = auth()->user();
-    $shareUrl = $viewer instanceof \App\Models\User && $viewer->portal() === 'seller'
+    $shareUrl = $viewer instanceof \App\Models\User && $viewer->hasPortal('seller')
         ? app(\App\Domain\Sellers\SellerReferrals::class)->productLink($viewer, $product)
         : $product->storeUrl();
 @endphp

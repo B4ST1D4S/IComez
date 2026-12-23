@@ -43,7 +43,7 @@ class ProductController extends Controller
             'product' => $product,
             'related' => $related,
             // Vendedor con sesión: su enlace para compartir este producto (ADR-017).
-            'sellerLink' => $viewer instanceof User && $viewer->portal() === 'seller'
+            'sellerLink' => $viewer instanceof User && $viewer->hasPortal('seller')
                 ? app(SellerReferrals::class)->productLink($viewer, $product) : null,
         ]);
     }

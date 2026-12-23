@@ -295,6 +295,32 @@ class AuthController extends Controller
         return redirect()->route('store.login')->with('status', 'Listo, ya puedes ingresar con tu nueva contraseña.');
     }
 
+    /**
+     * Todos los lugares a los que puede entrar, el principal primero (D-63): una persona
+     * puede ser, por ejemplo, administradora, vendedora y mensajera a la vez.
+     *
+     * @return list<array{label: string, url: string, icon: string}>
+     */
+    public static function destinationsFor(User $user): array
+    {
+        $destinations = $user->isStaff()
+            ? [['label' => 'Panel', 'url' => route('filament.admin.pages.dashboard'), 'icon' => 'heroicon-o-squares-2x2']]
+            : [];
+
+        $portals = [
+            'customer' => ['label' => 'Mi cuenta', 'route' => 'store.account', 'icon' => 'heroicon-o-user-circle'],
+            'seller' => ['label' => 'Portal de vendedor', 'route' => 'store.seller-portal', 'icon' => 'heroicon-o-megaphone'],
+            'supplier' => ['label' => 'Portal de proveedor', 'route' => 'store.supplier-portal', 'icon' => 'heroicon-o-building-storefront'],
+            'courier' => ['label' => 'Portal de mensajero', 'route' => 'store.courier-portal', 'icon' => 'heroicon-o-truck'],
+        ];
+
+        foreach ($user->portals() as $portal) {
+            $destinations[] = ['label' => $portals[$portal]['label'], 'url' => route($portals[$portal]['route']), 'icon' => $portals[$portal]['icon']];
+        }
+
+        return $destinations;
+    }
+
     /** Página de inicio de cada portal. */
     public static function homeFor(User $user): string
     {

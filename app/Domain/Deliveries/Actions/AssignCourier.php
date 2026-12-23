@@ -25,7 +25,7 @@ class AssignCourier
             throw new OrderRuleException('No tienes permiso para asignar mensajeros.');
         }
 
-        if (! $courier->is_active || $courier->portal() !== 'courier' || $courier->organization_id !== $order->organization_id) {
+        if (! $courier->is_active || ! $courier->hasPortal('courier') || $courier->organization_id !== $order->organization_id) {
             throw new OrderRuleException('Elige un mensajero activo.');
         }
 

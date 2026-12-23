@@ -106,6 +106,35 @@ final class Permissions
         'courier' => 'Mensajero',
     ];
 
+    /**
+     * Qué hace cada rol, en palabras simples, para el formulario de usuarios (D-63).
+     *
+     * @var array<string, string>
+     */
+    public const DESCRIPTIONS = [
+        'super_admin' => 'Todo, incluso crear otros superadministradores.',
+        'admin' => 'Todo el panel: usuarios, costos, pagos y configuración.',
+        'operations' => 'Pedidos, inventario y logística del día a día.',
+        'purchasing' => 'Proveedores, productos, costos y sincronización de catálogos.',
+        'inventory' => 'Stock propio y ajustes de inventario.',
+        'sales' => 'Crear y gestionar pedidos, registrar pagos, ver reportes.',
+        'customer_service' => 'Ver productos y pedidos, crear pedidos para clientes.',
+        'logistics' => 'Despachos, envíos y zonas de entrega.',
+        'finance' => 'Pagos, aprobaciones, comisiones, costos y auditoría.',
+        'marketing' => 'Tienda, temas, categorías y publicar productos.',
+        'seller' => 'Su enlace de ventas, sus pedidos y comisiones.',
+        'courier' => 'Las entregas que se le asignan y los cobros contra entrega.',
+        'supplier' => 'Su lista de precios y guías de despacho. Va solo.',
+        'customer' => 'Su cuenta de compras en la tienda. Va solo.',
+    ];
+
+    /**
+     * Roles que no se combinan con ningún otro: son personas de afuera (D-63).
+     *
+     * @var list<string>
+     */
+    public const EXCLUSIVE_ROLES = ['supplier', 'customer'];
+
     public static function roleLabel(string $role): string
     {
         return match (true) {

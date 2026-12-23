@@ -44,7 +44,7 @@ class AccountCredentials
     {
         return implode("\n", [
             '¡Hola '.str($user->name)->before(' ').'! Te escribe IComez.',
-            $isReset ? 'Te generamos una contraseña nueva.' : 'Creamos tu cuenta como '.Permissions::roleLabel((string) $user->primaryRole()).'.',
+            $isReset ? 'Te generamos una contraseña nueva.' : 'Creamos tu cuenta como '.self::rolesText($user).'.',
             '',
             'Ingresa en: '.self::loginUrl($user),
             'Usuario: '.$user->email,
@@ -52,6 +52,15 @@ class AccountCredentials
             '',
             'Guarda estos datos y no los compartas.',
         ]);
+    }
+
+    /** Sus roles en texto: «Vendedor y Mensajero» (D-63). */
+    public static function rolesText(User $user): string
+    {
+        $labels = array_map(Permissions::roleLabel(...), $user->roleNames());
+        $last = array_pop($labels);
+
+        return $labels === [] ? (string) $last : implode(', ', $labels).' y '.$last;
     }
 
     /** El personal entra al panel; proveedores, vendedores y clientes, por la tienda. */
