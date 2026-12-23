@@ -10,14 +10,15 @@
     $storefront = app(\App\Support\Storefront::class);
     $organization = $storefront->organization();
 
-    $offers = $deals->topDeals(4);
-    $trending = app(\App\Support\StoreSections::class)->products(
-        new \App\Models\StoreSection(['type' => \App\Enums\StoreSectionType::Trending, 'item_limit' => 4]),
+    // Se piden más de 4 para que lo agotado quede al final y solo complete si faltan (D-64).
+    $offers = $storefront->availableFirst($deals->topDeals(12), 4);
+    $trending = $storefront->availableFirst(app(\App\Support\StoreSections::class)->products(
+        new \App\Models\StoreSection(['type' => \App\Enums\StoreSectionType::Trending, 'item_limit' => 12]),
         $offers->modelKeys(),
-    );
-    $newest = $storefront->productQuery()
+    ), 4);
+    $newest = $storefront->availableFirst($storefront->productQuery()
         ->whereNotIn('products.id', [...$offers->modelKeys(), ...$trending->modelKeys()])
-        ->latest('published_at')->limit(4)->get();
+        ->latest('published_at')->limit(12)->get(), 4);
 
     $tabs = collect([
         'ofertas' => ['label' => 'Ofertas', 'icon' => 'heroicon-s-tag', 'items' => $offers, 'url' => route('store.catalog')],

@@ -9,10 +9,12 @@ use App\Enums\StoreTheme;
 use App\Filament\Resources\StoreSections\Pages\ManageStoreSections;
 use App\Livewire\Store\Cart;
 use App\Models\Organization;
+use App\Models\Product;
 use App\Models\StoreSection;
 use App\Models\StoreThemeVersion;
 use App\Models\User;
 use App\Support\CurrentOrganization;
+use App\Support\Storefront;
 use App\Support\StoreSections;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Carbon;
@@ -286,6 +288,28 @@ it('Vitrina Confianza marca como agotado lo que no se puede vender (D-57)', func
 
     $soldOut->preferredOffer->update(['availability_status' => AvailabilityStatus::ReportedAvailable]);
     $this->get('/')->assertOk()->assertDontSee('data-sold-out', false);
+});
+
+it('en la portada lo agotado va al final y solo completa si faltan disponibles (D-64)', function () {
+    $admin = themeStaff('admin');
+    foreach (StoreSections::suggested() as $attributes) {
+        StoreSection::query()->create($attributes);
+    }
+    foreach (range(1, 8) as $day) {
+        sellableVariant(price: 100_000 + $day)->product->forceFill(['published_at' => now()->subDays($day + 1)])->save();
+    }
+    $soldOut = sellableVariant(price: 625_000, availability: AvailabilityStatus::OutOfStock);
+    $soldOut->product->forceFill(['published_at' => now()])->save();
+    app(StoreThemes::class)->publishTheme($this->organization, StoreTheme::Trust, $admin);
+
+    $this->get('/')->assertOk()->assertSee('class="cf-tile"', false)->assertDontSee('cf-tile is-soldout', false);
+
+    $products = Product::query()->whereKey([$soldOut->product_id, ...Product::query()->whereKeyNot($soldOut->product_id)->limit(2)->pluck('id')])->get()
+        ->sortByDesc(fn (Product $product) => $product->id === $soldOut->product_id)->values();
+    $ordered = app(Storefront::class)->availableFirst($products);
+
+    expect($ordered->last()->id)->toBe($soldOut->product_id)
+        ->and(app(Storefront::class)->availableFirst($products, 2)->modelKeys())->not->toContain($soldOut->product_id);
 });
 
 it('la franja superior se oculta y se vuelve a mostrar con un clic desde Estilo de la tienda (D-51)', function () {

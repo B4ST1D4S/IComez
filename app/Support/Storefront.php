@@ -121,4 +121,19 @@ class Storefront
 
         return $ids;
     }
+
+    /**
+     * Los disponibles primero y los agotados al final, sin cambiar el orden entre ellos (D-64):
+     * en la portada lo agotado solo completa si no hay suficientes disponibles.
+     *
+     * @param  Collection<int, Product>  $products
+     * @return Collection<int, Product>
+     */
+    public function availableFirst(Collection $products, ?int $limit = null): Collection
+    {
+        $sorted = $products->partition(fn (Product $product) => $product->isAvailableInStore());
+        $ordered = $sorted[0]->merge($sorted[1])->values();
+
+        return $limit === null ? $ordered : $ordered->take($limit)->values();
+    }
 }
