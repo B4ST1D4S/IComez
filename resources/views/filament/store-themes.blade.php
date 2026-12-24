@@ -141,6 +141,7 @@
             <p>Cambia cómo se ve la tienda sin tocar productos, precios, pedidos ni pagos. Se combina con la paleta de colores y con el modo claro u oscuro.</p>
         </div>
         <div style="display: flex; flex-wrap: wrap; align-items: center; gap: .5rem">
+        {{ $this->brandLogoAction }}
         {{ $this->paletteSettingsAction }}
         {{ $this->promoBarAction }}
         {{ $this->socialSettingsAction }}

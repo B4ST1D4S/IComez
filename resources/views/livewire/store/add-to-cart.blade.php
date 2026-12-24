@@ -39,7 +39,7 @@
     @endif
 
     <div class="mt-4">
-        <x-store.availability :available="$sellable" :immediate="$selected?->availableOwnStock() > 0"/>
+        <x-store.availability :available="$sellable" :immediate="$selected?->availableOwnStock() > 0" :quantity="$selected?->availableOwnStock()" :limited="$selected !== null && ! $selected->sellsThroughSupplier()"/>
     </div>
 
     @if ($this->variants->count() > 1)

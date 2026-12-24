@@ -18,6 +18,7 @@
             @if ($hasRange)desde @endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
         </p>
         <x-store.sold-out-tag :available="$available" class="relative z-10 self-start"/>
+        @if ($available && $product->hasImmediateStock())<x-store.availability :immediate="true" :quantity="$product->immediateStockQuantity()" :limited="$product->hasOnlyOwnStock()" compact class="relative z-10 self-start"/>@endif
         @include('store.themes.cards._actions', ['buyClass' => 'pm-buy', 'plusClass' => 'pm-plus', 'optionClass' => 'pm-link', 'buyLabel' => 'Lo quiero', 'plusLabel' => 'Añadir', 'wrapClass' => 'pm-actions'])
     </div>
 </article>

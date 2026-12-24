@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\ApplyPanelColors;
 use App\Models\User;
+use App\Support\Brand;
 use App\Support\StoreAppearance;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -73,7 +74,8 @@ class AdminPanelProvider extends PanelProvider
             ->spa()
             ->unsavedChangesAlerts()
             ->databaseTransactions()
-            ->favicon(asset('favicon.svg'))
+            // El ícono de la pestaña sigue el logo de la empresa (D-69).
+            ->favicon(fn (): string => app(Brand::class)->faviconUrl())
             // Acceso directo a la tienda tal como la ve el cliente.
             ->navigationItems([
                 NavigationItem::make('Ver tienda')

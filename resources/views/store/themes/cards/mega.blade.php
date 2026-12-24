@@ -18,7 +18,7 @@
             <p class="mg-saving">Ahorras {{ \App\Support\Money::format($saving) }}</p>
         @endif
         <p class="mg-ship"><x-heroicon-m-truck class="size-4"/> Envío a tu zona · pagas al confirmar</p>
-        <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" compact class="relative z-10 self-start"/>
+        <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" :quantity="$product->immediateStockQuantity()" :limited="$product->hasOnlyOwnStock()" compact class="relative z-10 self-start"/>
         @include('store.themes.cards._actions', ['buyClass' => 'mg-buy', 'plusClass' => 'mg-plus', 'optionClass' => 'mg-buy w-full justify-center', 'buyLabel' => 'Comprar ya', 'wrapClass' => 'mg-actions'])
     </div>
 </article>

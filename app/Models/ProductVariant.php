@@ -170,6 +170,12 @@ class ProductVariant extends Model
             return true;
         }
 
+        return $this->sellsThroughSupplier();
+    }
+
+    /** Algún proveedor lo tiene disponible para vender (además del stock propio, si hay). */
+    public function sellsThroughSupplier(): bool
+    {
         $offers = $this->relationLoaded('offers') ? $this->offers : $this->offers()->get();
 
         return $offers->contains(fn (SupplierOffer $offer) => $offer->is_active && $offer->availability_status->allowsSelling());

@@ -53,6 +53,7 @@
         @if ($compareAt)<p class="bf-before">{{ \App\Support\Money::format($compareAt) }}</p>@endif
         <p class="bf-price">@if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/></p>
         @if ($saving > 0)<p class="bf-saving">Ahorras {{ \App\Support\Money::format($saving) }}</p>@endif
+        @if ($available && $product->hasImmediateStock())<x-store.availability :immediate="true" :quantity="$product->immediateStockQuantity()" :limited="$product->hasOnlyOwnStock()" compact class="relative z-10 self-start"/>@endif
         @include('store.themes.cards._actions', ['buyClass' => 'bf-buy', 'plusClass' => 'bf-plus', 'optionClass' => 'bf-buy w-full justify-center', 'buyLabel' => '¡Lo quiero!', 'wrapClass' => 'bf-actions'])
     </div>
 </article>

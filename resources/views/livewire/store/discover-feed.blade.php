@@ -100,7 +100,7 @@
                         {{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
                         @if ($compareAt)<s>{{ \App\Support\Money::format($compareAt) }}</s>@endif
                     </p>
-                    <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" compact/>
+                    <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" :quantity="$product->immediateStockQuantity()" :limited="$product->hasOnlyOwnStock()" compact/>
                     @include('store.themes.cards._actions', ['buyClass' => 'dc-buy', 'plusClass' => 'dc-plus', 'optionClass' => 'dc-buy', 'wrapClass' => 'dc-actions', 'plusLabel' => 'Sumar'])
                 </div>
             </section>

@@ -36,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property StorePalette $store_palette
  * @property ChristmasPalette $christmas_palette Colores del estilo Navidad (D-48)
  * @property bool $show_promo_bar Franja superior de la tienda visible (D-51)
+ * @property ?string $logo_path Ícono propio de la marca en el disco de fotos (D-69)
  * @property ?int $welcome_bonus_amount Bono de bienvenida al registrarse (D-55)
  * @property ?int $welcome_bonus_min_purchase
  * @property ?int $welcome_bonus_days
@@ -78,7 +79,7 @@ class Organization extends Model
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'christmas_palette' => 'borgona', 'show_promo_bar' => true, 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'commission_basis' => 'sale', 'referral_days' => 30,
+    protected $attributes = ['price_rounding' => 'none', 'payment_fee_percent' => '0', 'payment_fee_fixed' => 0, 'packaging_cost' => 0, 'other_cost_percent' => '0', 'store_palette' => 'nova', 'store_theme' => 'original', 'christmas_palette' => 'borgona', 'show_promo_bar' => true, 'logo_path' => null, 'social_settings' => null, 'allowed_palettes' => null, 'default_commission_rate' => null, 'commission_basis' => 'sale', 'referral_days' => 30,
         'auto_reprice_on_cost_increase' => true, 'auto_pause_out_of_stock' => true, 'supplier_confirmation_hours' => 24,
         'bank_name' => null, 'bank_account_type' => null, 'bank_account_number' => null, 'bank_account_holder' => null, 'bank_account_document' => null, 'nequi_number' => null, 'bre_b_key' => null];
 

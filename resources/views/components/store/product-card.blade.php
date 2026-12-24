@@ -71,7 +71,7 @@
                     @if ($product->storeVariants()->pluck('price')->unique()->count() > 1)<span class="text-xs font-normal text-ink-500">desde </span>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/>
                 </p>
             </div>
-            <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" compact class="relative z-10"/>
+            <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" :quantity="$product->immediateStockQuantity()" :limited="$product->hasOnlyOwnStock()" compact class="relative z-10"/>
         </div>
         @if ($available)
             @if ($sellableVariants->count() === 1)

@@ -261,6 +261,19 @@ class Product extends Model
         return $this->status === ProductStatus::Published && $this->storeVariants()->contains(fn (ProductVariant $variant) => $variant->isSellable());
     }
 
+    /** Unidades propias listas para entrega inmediata, sumando sus variantes (D-68). */
+    public function immediateStockQuantity(): int
+    {
+        return (int) $this->storeVariants()->filter(fn (ProductVariant $variant) => $variant->isSellable())
+            ->sum(fn (ProductVariant $variant) => $variant->availableOwnStock());
+    }
+
+    /** Solo quedan las unidades propias: ningún proveedor lo tiene disponible (para «¡Últimas N!»). */
+    public function hasOnlyOwnStock(): bool
+    {
+        return ! $this->storeVariants()->contains(fn (ProductVariant $variant) => $variant->sellsThroughSupplier());
+    }
+
     /** Hay stock propio para entrega inmediata en alguna variante. */
     public function hasImmediateStock(): bool
     {

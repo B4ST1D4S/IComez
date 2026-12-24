@@ -21,7 +21,7 @@
                 @if ($compareAt)<p class="fx-before">{{ \App\Support\Money::format($compareAt) }}</p>@endif
                 <p class="fx-price">@if ($hasRange)<small>desde </small>@endif{{ \App\Support\Money::format($price) }}<x-store.price-note :product="$product"/></p>
             </div>
-            <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" compact class="relative z-10"/>
+            <x-store.availability :available="$available" :immediate="$product->hasImmediateStock()" :quantity="$product->immediateStockQuantity()" :limited="$product->hasOnlyOwnStock()" compact class="relative z-10"/>
         </div>
         @include('store.themes.cards._actions', ['buyClass' => 'fx-buy', 'plusClass' => 'fx-plus', 'optionClass' => 'fx-buy w-full'])
     </div>

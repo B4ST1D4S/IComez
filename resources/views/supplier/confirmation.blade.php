@@ -13,7 +13,7 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
     <title>Confirmar existencias · IComez</title>
-    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    <link rel="icon" href="{{ app(\App\Support\Brand::class)->faviconUrl() }}">
     @fonts
     @vite(['resources/css/app.css'])
 </head>

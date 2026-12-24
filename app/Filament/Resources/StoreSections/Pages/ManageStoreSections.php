@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\StoreSections\Pages;
 
 use App\Domain\Storefront\Actions\SetSeasonCategory;
+use App\Domain\Storefront\Actions\UpdateBrandLogo;
 use App\Domain\Storefront\StorefrontRuleException;
 use App\Domain\Storefront\StoreThemes;
 use App\Enums\ChristmasPalette;
@@ -15,6 +16,7 @@ use App\Models\StoreSection;
 use App\Models\StoreThemeVersion;
 use App\Models\User;
 use App\Support\CurrentOrganization;
+use App\Support\MediaStorage;
 use App\Support\SocialSettings;
 use App\Support\StoreAppearance;
 use App\Support\Storefront;
@@ -23,6 +25,7 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
@@ -298,6 +301,55 @@ class ManageStoreSections extends ManageRecords
                 );
                 Notification::make()->success()->title('Paleta guardada')->body('Recarga la tienda para verla.')->send();
             });
+    }
+
+    /**
+     * Logo de la empresa (D-69): sube su propio ícono (p. ej. con gorro de Navidad) y cambia
+     * en todos lados: tienda, portales, panel y pestaña del navegador. Un clic vuelve al original.
+     */
+    public function brandLogoAction(): Action
+    {
+        return Action::make('brandLogo')
+            ->label(fn (): string => filled($this->organization()->logo_path) ? 'Logo: personalizado' : 'Logo')
+            ->icon(Heroicon::OutlinedPhoto)
+            ->color(fn (): string => filled($this->organization()->logo_path) ? 'primary' : 'gray')
+            ->size('sm')
+            ->tooltip('Cambia el ícono de la marca en la tienda, los portales, el panel y la pestaña del navegador.')
+            ->visible(fn () => $this->user()->can('themes.customize'))
+            ->modalHeading('Logo de la empresa')
+            ->modalDescription('Sube el ícono cuadrado (PNG con fondo transparente se ve mejor). El nombre «IComez» sigue al lado. Cambia en todos lados al guardar.')
+            ->modalWidth('lg')
+            ->modalSubmitActionLabel('Guardar logo')
+            ->fillForm(fn (): array => ['logo_path' => $this->organization()->logo_path])
+            ->schema([
+                FileUpload::make('logo_path')->label('Ícono')->image()->required()
+                    ->disk(MediaStorage::DISK)->visibility(MediaStorage::uploadVisibility())->directory('brand')
+                    ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])->maxSize(2048)
+                    ->imageEditor()->imageEditorAspectRatioOptions(['1:1', null])
+                    ->helperText('Máximo 2 MB. Puedes recortarlo con el lápiz después de subirlo.'),
+            ])
+            ->extraModalFooterActions(fn (): array => filled($this->organization()->logo_path) ? [
+                Action::make('restoreLogo')->label('Volver al logo original')->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
+                    ->requiresConfirmation()->modalDescription('Se quita el logo personalizado y vuelve el de IComez.')
+                    ->cancelParentActions()
+                    ->action(fn () => $this->saveLogo(null)),
+            ] : [])
+            ->action(fn (array $data) => $this->saveLogo($data['logo_path'] ?? null));
+    }
+
+    private function saveLogo(?string $path): void
+    {
+        try {
+            app(UpdateBrandLogo::class)->handle(app(CurrentOrganization::class)->getOrFail(), $path, $this->user());
+        } catch (StorefrontRuleException $exception) {
+            Notification::make()->danger()->title($exception->getMessage())->send();
+
+            return;
+        }
+
+        Notification::make()->success()
+            ->title($path === null ? 'Volvió el logo original' : 'Logo actualizado')
+            ->body('Ya se ve en la tienda, los portales y el panel. Recarga para verlo.')->send();
     }
 
     /**

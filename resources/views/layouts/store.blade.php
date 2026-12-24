@@ -36,7 +36,7 @@
     @else
         <link rel="canonical" href="{{ $canonical ?? url()->current() }}">
     @endif
-    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    <link rel="icon" href="{{ app(\App\Support\Brand::class)->faviconUrl() }}">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="IComez">
     <meta property="og:title" content="{{ $pageTitle }}">

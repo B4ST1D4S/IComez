@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#060914">
     <meta name="robots" content="noindex, nofollow">
     <title>{{ $title }} · IComez</title>
-    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    <link rel="icon" href="{{ app(\App\Support\Brand::class)->faviconUrl() }}">
     <script>
         (() => {
             const saved = localStorage.getItem('icomez-theme');

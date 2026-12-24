@@ -16,6 +16,7 @@
             @if ($compareAt)<s>{{ \App\Support\Money::format($compareAt) }}</s>@endif
         </p>
         <x-store.sold-out-tag :available="$available" class="relative z-10 self-start"/>
+        @if ($available && $product->hasImmediateStock())<x-store.availability :immediate="true" :quantity="$product->immediateStockQuantity()" :limited="$product->hasOnlyOwnStock()" compact class="relative z-10 self-start"/>@endif
         @include('store.themes.cards._actions', ['buyClass' => 'nc-buy', 'plusClass' => 'nc-plus', 'optionClass' => 'nc-buy'])
     </div>
 </article>
