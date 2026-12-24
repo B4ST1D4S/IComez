@@ -19,18 +19,24 @@ use App\Models\Category;
 use App\Models\User;
 use App\Support\Spreadsheet;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Support\Enums\FontWeight;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -181,7 +187,31 @@ class CatalogSourceItemResource extends Resource
                     ->options(fn () => CatalogSource::query()->with('supplier')->get()->mapWithKeys(fn (CatalogSource $source) => [$source->id => $source->supplier->name])),
                 SelectFilter::make('external_category')->label('Categoría del proveedor')->multiple()->searchable()
                     ->options(fn () => CatalogSourceItem::query()->distinct()->orderBy('external_category')->pluck('external_category', 'external_category')),
+                // Todos los filtros en un solo panel (D-66): precios, costos, categoría, novedad y estado.
+                SelectFilter::make('icomez_category')->label('Categoría IComez')->multiple()->searchable()
+                    ->options(fn () => self::categoryOptions())
+                    ->query(fn (Builder $query, array $data) => filled($data['values'] ?? null) ? self::whereIcomezCategory($query, array_map('intval', $data['values'])) : $query),
+                SelectFilter::make('novelty')->label('Novedad')->multiple()
+                    ->options(CatalogChangeType::class)
+                    ->query(fn (Builder $query, array $data) => filled($data['values'] ?? null) ? self::whereNovelty($query, $data['values']) : $query),
+                self::rangeFilter('sale_price', 'Precio de venta', fn (Builder $query, string $operator, int $value) => $query
+                    ->whereHas('offer.variant.product.defaultVariant', fn (Builder $variant) => $variant->where('price', $operator, $value))),
+                self::rangeFilter('unit_cost', 'Costo del proveedor', fn (Builder $query, string $operator, int $value) => $query->where('unit_cost', $operator, $value))
+                    ->visible($canSeeCosts),
+                self::rangeFilter('reference_price', 'Precio detal del proveedor', fn (Builder $query, string $operator, int $value) => $query->where('reference_price', $operator, $value))
+                    ->visible($canSeeCosts),
+                TernaryFilter::make('imported')->label('Ya en IComez')->placeholder('Todos')
+                    ->trueLabel('Sí, ya está en IComez')->falseLabel('No, aún no se importa')
+                    ->queries(true: fn (Builder $query) => $query->whereNotNull('supplier_offer_id'), false: fn (Builder $query) => $query->whereNull('supplier_offer_id')),
+                TernaryFilter::make('is_visible')->label('Disponibilidad en el proveedor')->placeholder('Todos')
+                    ->trueLabel('Lo sigue publicando')->falseLabel('Agotado (ya no lo publica)'),
+                Filter::make('reported_quantity')->label('Cantidad que reporta')
+                    ->schema([TextInput::make('min_quantity')->label('Cantidad que reporta: mínimo')->numeric()->minValue(0)->placeholder('Ej.: 5')])
+                    ->query(fn (Builder $query, array $data) => filled($data['min_quantity'] ?? null) ? $query->where('reported_quantity', '>=', (int) $data['min_quantity']) : $query)
+                    ->indicateUsing(fn (array $data) => filled($data['min_quantity'] ?? null) ? 'Cantidad desde '.(int) $data['min_quantity'] : null),
             ])
+            ->filtersFormColumns(2)
+            ->filtersFormWidth(Width::ThreeExtraLarge)
             // Marca la novedad de la fila como revisada sin tener que seleccionarla.
             ->recordActions([
                 Action::make('reviewChange')->label('Revisado')->icon(Heroicon::OutlinedCheck)->color('gray')
@@ -246,6 +276,79 @@ class CatalogSourceItemResource extends Resource
     }
 
     /** @return array<int, string> */
+    /**
+     * Filtro de rango en pesos (mínimo y máximo). Acepta «50000», «50.000» o «$50.000».
+     *
+     * @param  Closure(Builder, string, int): Builder  $apply
+     */
+    private static function rangeFilter(string $name, string $label, Closure $apply): Filter
+    {
+        $amount = fn (mixed $value): ?int => ($digits = preg_replace('/\D/', '', (string) $value)) !== '' && $digits !== null ? (int) $digits : null;
+
+        return Filter::make($name)->label($label)
+            ->schema([
+                Grid::make(2)->schema([
+                    TextInput::make('from')->label($label.': desde')->prefix('$')->placeholder('Mínimo')->inputMode('numeric'),
+                    TextInput::make('until')->label('hasta')->prefix('$')->placeholder('Máximo')->inputMode('numeric'),
+                ]),
+            ])
+            ->columnSpan(1)
+            ->query(function (Builder $query, array $data) use ($amount, $apply): Builder {
+                if (($from = $amount($data['from'] ?? null)) !== null) {
+                    $apply($query, '>=', $from);
+                }
+
+                if (($until = $amount($data['until'] ?? null)) !== null) {
+                    $apply($query, '<=', $until);
+                }
+
+                return $query;
+            })
+            ->indicateUsing(function (array $data) use ($amount, $label): ?string {
+                $from = $amount($data['from'] ?? null);
+                $until = $amount($data['until'] ?? null);
+
+                return match (true) {
+                    $from !== null && $until !== null => $label.': '.Fields::cop($from).' a '.Fields::cop($until),
+                    $from !== null => $label.': desde '.Fields::cop($from),
+                    $until !== null => $label.': hasta '.Fields::cop($until),
+                    default => null,
+                };
+            });
+    }
+
+    /**
+     * Productos cuya última novedad sin revisar es de alguno de estos tipos.
+     *
+     * @param  Builder<CatalogSourceItem>  $query
+     * @param  array<int, CatalogChangeType|string>  $types
+     * @return Builder<CatalogSourceItem>
+     */
+    private static function whereNovelty(Builder $query, array $types): Builder
+    {
+        $query->withPendingChange(array_values(array_map(fn ($type) => $type instanceof CatalogChangeType ? $type : CatalogChangeType::from($type), $types)));
+
+        return $query;
+    }
+
+    /**
+     * Productos de estas categorías de IComez: los importados por la categoría del producto y
+     * los que aún no, por la categoría enlazada a su categoría del proveedor.
+     *
+     * @param  list<int>  $categoryIds
+     */
+    private static function whereIcomezCategory(Builder $query, array $categoryIds): Builder
+    {
+        return $query->where(fn (Builder $inner) => $inner
+            ->whereHas('offer.variant.product', fn (Builder $product) => $product->whereIn('category_id', $categoryIds))
+            ->orWhere(fn (Builder $notImported) => $notImported
+                ->whereNull('supplier_offer_id')
+                ->whereExists(fn ($mapping) => $mapping->selectRaw('1')->from('catalog_source_categories')
+                    ->whereColumn('catalog_source_categories.catalog_source_id', 'catalog_source_items.catalog_source_id')
+                    ->whereColumn('catalog_source_categories.external_name', 'catalog_source_items.external_category')
+                    ->whereIn('catalog_source_categories.category_id', $categoryIds))));
+    }
+
     public static function categoryOptions(): array
     {
         return Category::query()->active()->with('parent')->get()

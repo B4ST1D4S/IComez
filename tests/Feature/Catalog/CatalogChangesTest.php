@@ -299,6 +299,38 @@ it('la sincronización muestra el proveedor y deja elegir columnas (D-61)', func
         ->assertCanNotRenderTableColumn('external_id');
 });
 
+it('el panel de filtros filtra por precio de venta, costo, categoría, novedad y estado (D-66)', function () {
+    $user = actingAsRole('purchasing');
+    $source = sourceImporting();
+    app(CatalogSynchronizer::class)->sync($source, [external('A', 10_000), external('B', 50_000), external('C', 30_000, visible: false)], user: $user);
+    $items = CatalogSourceItem::query()->get()->keyBy('external_id');
+    $productA = $items['A']->product();
+    $productA->defaultVariant->forceFill(['price' => 99_000])->save();
+    $category = Category::factory()->create();
+    $productA->forceFill(['category_id' => $category->id])->save();
+
+    Livewire::test(ListCatalogSourceItems::class)
+        ->set('activeTab', 'all')
+        ->filterTable('unit_cost', ['from' => '$20.000', 'until' => ''])
+        ->assertCanSeeTableRecords([$items['B'], $items['C']])
+        ->assertCanNotSeeTableRecords([$items['A']])
+        ->resetTableFilters()
+        ->filterTable('sale_price', ['from' => '90000'])
+        ->assertCanSeeTableRecords([$items['A']])
+        ->assertCanNotSeeTableRecords([$items['B']])
+        ->resetTableFilters()
+        ->filterTable('icomez_category', [$category->id])
+        ->assertCanSeeTableRecords([$items['A']])
+        ->assertCanNotSeeTableRecords([$items['B']])
+        ->resetTableFilters()
+        ->filterTable('is_visible', false)
+        ->assertCanSeeTableRecords([$items['C']])
+        ->assertCanNotSeeTableRecords([$items['A'], $items['B']])
+        ->resetTableFilters()
+        ->filterTable('novelty', [CatalogChangeType::Created->value])
+        ->assertCanSeeTableRecords([$items['A']]);
+});
+
 it('las tarjetas cuentan la última novedad pendiente, la misma que se ve en la fila (D-62)', function () {
     $user = actingAsRole('purchasing');
     $source = sourceImporting();
