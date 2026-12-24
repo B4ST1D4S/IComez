@@ -12,6 +12,7 @@ use App\Filament\Resources\CatalogChanges\Pages\ListCatalogChanges;
 use App\Filament\Resources\CatalogSourceItems\CatalogSourceItemResource;
 use App\Filament\Resources\CatalogSourceItems\Pages\ListCatalogSourceItems;
 use App\Filament\Resources\Products\Pages\ListProducts;
+use App\Filament\Resources\Products\Tables\ProductsTable;
 use App\Jobs\CategorizeCatalogItemsJob;
 use App\Models\CatalogChange;
 use App\Models\CatalogSource;
@@ -329,6 +330,31 @@ it('el panel de filtros filtra por precio de venta, costo, categoría, novedad y
         ->resetTableFilters()
         ->filterTable('novelty', [CatalogChangeType::Created->value])
         ->assertCanSeeTableRecords([$items['A']]);
+});
+
+it('muestra el % de ganancia y filtra precio de venta y costo en cero (D-67)', function () {
+    $user = actingAsRole('purchasing');
+    $source = sourceImporting();
+    app(CatalogSynchronizer::class)->sync($source, [external('A', 10_000), external('B', 20_000), external('D', 0)], user: $user);
+    $items = CatalogSourceItem::query()->get()->keyBy('external_id');
+    $productA = $items['A']->product();
+    $productA->defaultVariant->forceFill(['price' => 99_000])->save();
+    $productA->forceFill(['margin_percent' => '30'])->save();
+    $items['B']->product()->defaultVariant->forceFill(['price' => 0])->save();
+    $expected = rtrim(rtrim(ProductsTable::breakdown($productA->fresh())->analyze(99_000)['margin_percent'], '0'), '.').' %';
+
+    Livewire::test(ListCatalogSourceItems::class)
+        ->set('activeTab', 'all')
+        ->assertCanRenderTableColumn('margin')
+        ->assertTableColumnStateSet('margin', $expected, $items['A'])
+        ->assertTableColumnStateSet('margin', null, $items['B'])
+        ->filterTable('zero_price', true)
+        ->assertCanSeeTableRecords([$items['B']])
+        ->assertCanNotSeeTableRecords([$items['A']])
+        ->resetTableFilters()
+        ->filterTable('zero_cost', true)
+        ->assertCanSeeTableRecords([$items['D']])
+        ->assertCanNotSeeTableRecords([$items['A'], $items['B']]);
 });
 
 it('las tarjetas cuentan la última novedad pendiente, la misma que se ve en la fila (D-62)', function () {

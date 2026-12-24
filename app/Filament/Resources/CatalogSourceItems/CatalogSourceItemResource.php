@@ -181,6 +181,17 @@ class CatalogSourceItemResource extends Resource
                             default => null,
                         };
                     }),
+                // % de ganancia real (D-67): el mismo «Margen» de Productos (después de IVA y costos).
+                TextColumn::make('margin')->label('% de ganancia')->alignCenter()->badge()->visible($canSeeCosts)->visibleFrom('md')->toggleable()
+                    ->state(fn (CatalogSourceItem $record) => self::marginPercent($record))
+                    ->tooltip('Lo que queda de ganancia sobre el precio de venta, después de IVA, comisiones y costos. Igual al «Margen» de Productos.')
+                    ->color(fn (?string $state) => match (true) {
+                        $state === null => 'gray',
+                        str_starts_with($state, '-') => 'danger',
+                        (float) $state === 0.0 => 'warning',
+                        default => 'success',
+                    })
+                    ->placeholder('—'),
             ])
             ->filters([
                 SelectFilter::make('catalog_source_id')->label('Catálogo')
@@ -205,6 +216,12 @@ class CatalogSourceItemResource extends Resource
                     ->queries(true: fn (Builder $query) => $query->whereNotNull('supplier_offer_id'), false: fn (Builder $query) => $query->whereNull('supplier_offer_id')),
                 TernaryFilter::make('is_visible')->label('Disponibilidad en el proveedor')->placeholder('Todos')
                     ->trueLabel('Lo sigue publicando')->falseLabel('Agotado (ya no lo publica)'),
+                // Lo que quedó en cero para corregirlo rápido (D-67).
+                Filter::make('zero_price')->label('Precio de venta en cero')->toggle()
+                    ->query(fn (Builder $query) => $query->whereNotNull('supplier_offer_id')
+                        ->whereDoesntHave('offer.variant.product.defaultVariant', fn (Builder $variant) => $variant->where('price', '>', 0))),
+                Filter::make('zero_cost')->label('Costo del proveedor en cero')->toggle()->visible($canSeeCosts)
+                    ->query(fn (Builder $query) => $query->where(fn (Builder $inner) => $inner->whereNull('unit_cost')->orWhere('unit_cost', '<=', 0))),
                 Filter::make('reported_quantity')->label('Cantidad que reporta')
                     ->schema([TextInput::make('min_quantity')->label('Cantidad que reporta: mínimo')->numeric()->minValue(0)->placeholder('Ej.: 5')])
                     ->query(fn (Builder $query, array $data) => filled($data['min_quantity'] ?? null) ? $query->where('reported_quantity', '>=', (int) $data['min_quantity']) : $query)
@@ -315,6 +332,20 @@ class CatalogSourceItemResource extends Resource
                     default => null,
                 };
             });
+    }
+
+    /** % de ganancia real del producto importado, o null si aún no tiene precio o costo. */
+    private static function marginPercent(CatalogSourceItem $record): ?string
+    {
+        $product = $record->product();
+        $price = $product?->defaultVariant?->price;
+        $breakdown = $product !== null ? ProductsTable::breakdown($product) : null;
+
+        if ($price === null || $price <= 0 || $breakdown === null) {
+            return null;
+        }
+
+        return rtrim(rtrim($breakdown->analyze($price)['margin_percent'], '0'), '.').' %';
     }
 
     /**
